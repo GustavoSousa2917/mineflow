@@ -1,5 +1,13 @@
 # Histórico de mudanças
 
+## 0.3.0
+
+- Configuração direta de provedores oficiais com `Miner.from_git` e `Miner.from_github`.
+- Coleta de endpoints GitHub GET autorizados com respostas em objetos ou listas e projeção local.
+- Evidências de associação commit–PR, referências textuais, intervalos temporais e composição exportável com manifestos de origem.
+- Histórico Git por primeiros pais, rastreamento de caminhos e observações longitudinais definidas pelo consumidor.
+- Guias técnicos e exemplo integrado offline de Git local e GitHub.
+
 ## 0.2.0
 
 - Cliente JSON HTTPS somente leitura, com origem fixa, transporte injetável, limites e retries.

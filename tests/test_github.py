@@ -517,3 +517,168 @@ def test_http_failures_are_distinguishable_in_manifest_without_raw_details(
     assert "private detail" not in repr(result.manifest)
     assert TOKEN not in repr(result.manifest)
     assert len(transport.calls) == 1
+
+
+@pytest.mark.parametrize(
+    "endpoint",
+    [
+        "https://api.github.com/repos/demo/repo/contributors",
+        "//api.github.com/repos/demo/repo/contributors",
+        "/repos/demo/other/contributors",
+        "contributors/../issues",
+        "contributors/%2e%2e/issues",
+        "contributors/%252fissues",
+        "contributors\\issues",
+        "contributors#secret",
+        "contributors?per_page=1",
+        "contributors\n",
+        "users",
+    ],
+)
+def test_raw_routes_are_rejected_before_any_batch_request(endpoint):
+    miner, transport = setup(raw_routes=("contributors",))
+    with pytest.raises(InvalidRequestError):
+        miner.collect_many(
+            ["issues", CollectionRequest("raw", parameters={"endpoint": endpoint})]
+        )
+    assert transport.calls == []
+
+
+@pytest.mark.parametrize(
+    "query",
+    [
+        {"next": TOKEN},
+        {"q": "https://example.invalid/path"},
+        {"page": 2},
+        {"state": "all", "STATE": "open"},
+        {"access_token": "fake"},
+        {"Per_Page": 5},
+        {"per_page": True},
+    ],
+)
+def test_raw_query_rejected_without_disclosing_credentials(query):
+    miner, transport = setup(raw_routes=("contributors",), token=TOKEN)
+    with pytest.raises(InvalidRequestError) as captured:
+        miner.collect("raw", parameters={"endpoint": "contributors", "query": query})
+    assert TOKEN not in str(captured.value)
+    assert transport.calls == []
+
+
+def test_raw_list_pagination_keeps_original_duplicates_and_local_projection():
+    data = {"id": 7, "nested": {"value": None}}
+    next_page = link(f"{GITHUB_ORIGIN}{ROOT}/contributors?per_page=1&page=2")
+    miner, transport = setup(
+        ok([data], link=next_page),
+        ok([data]),
+        raw_routes=("contributors",),
+        token=TOKEN,
+    )
+    query = {"per_page": 1}
+    request = CollectionRequest(
+        "raw",
+        parameters={"endpoint": ROOT + "/contributors", "query": query},
+        filters={"op": "eq", "field": "id", "value": 7},
+        fields=["nested"],
+    )
+    query["per_page"] = 9
+    result = miner.collect(request)
+    assert result.records == ({"nested": data["nested"]},) * 2
+    assert result.manifest.source_metadata["pages"] == 2
+    assert result.manifest.source_metadata["parameters"] == {"per_page": 1}
+    assert TOKEN not in repr(result.manifest)
+    assert all(
+        call[2]["authorization"] == f"Bearer {TOKEN}" for call in transport.calls
+    )
+
+
+@pytest.mark.parametrize(
+    "payload, params, status, expected",
+    [
+        (
+            {"data": {"items": [{"original": None}]}},
+            {"items_path": "data.items"},
+            "complete",
+            ({"original": None},),
+        ),
+        ({"items": []}, {"items_path": "items"}, "empty", ()),
+        ({"id": 12}, {"shape": "object"}, "complete", ({"id": 12},)),
+        ({}, {"shape": "object"}, "complete", ({},)),
+        (None, {}, "failed", ()),
+        ({}, {"items_path": "missing"}, "failed", ()),
+        ([{"id": 3}, 9], {}, "partial", ({"id": 3},)),
+    ],
+)
+def test_raw_response_shape(payload, params, status, expected):
+    miner, transport = setup(ok(payload), raw_routes=("contributors",))
+    result = miner.collect("raw", parameters={"endpoint": "contributors", **params})
+    assert result.status.value == status
+    assert result.records == expected
+    assert ("page" in transport.calls[0][1]) == (params.get("shape") != "object")
+
+
+@pytest.mark.parametrize(
+    "target",
+    [
+        "https://other.invalid/repos/demo/repo/contributors?per_page=100&page=2",
+        "/repos/demo/repo/./contributors?per_page=100&page=2",
+        "/repos/demo/repo/%63ontributors?per_page=100&page=2",
+        "/repos/demo/repo/contributors?per_page=100&page=2&page=2",
+        "/repos/demo/repo/contributors?per_page=100&page=1",
+        "/repos/demo/repo/contributors?per_page=100&page=2&token=unsafe",
+    ],
+)
+def test_raw_unsafe_next_keeps_first_page(target):
+    miner, transport = setup(
+        ok([{"id": 1}], link=link(target)),
+        raw_routes=("contributors",),
+    )
+    result = miner.collect("raw", parameters={"endpoint": "contributors"})
+    assert result.status is CollectionStatus.PARTIAL
+    assert result.records == ({"id": 1},)
+    assert len(transport.calls) == 1
+
+
+def test_api_confirmed_relationships_do_not_fabricate_revisions():
+    miner, calls = setup(
+        ok([{"id": 2, "number": 14, "title": "Changes"}]),
+        ok([commit(FIRST)]),
+    )
+    associates, commits = miner.collect_many(
+        [
+            CollectionRequest("commit_pull_requests", parameters={"sha": FIRST}),
+            CollectionRequest("pull_request_commits", parameters={"number": 14}),
+        ]
+    )
+    assert [call[0] for call in calls.calls] == [
+        f"{ROOT}/commits/{FIRST}/pulls",
+        f"{ROOT}/pulls/14/commits",
+    ]
+    for result in (associates, commits):
+        assert result.status is CollectionStatus.COMPLETE
+        assert result.manifest.revision is None
+        assert result.records[0]["sha"] == FIRST
+        assert result.records[0]["pull_request_number"] == 14
+        assert result.records[0]["evidence_kind"] == "api_confirmed"
+
+
+def test_raw_response_selector_does_not_record_the_configured_token():
+    token = "synthetic_secret"
+    miner, transport = setup(raw_routes=("contributors",), token=token)
+    with pytest.raises(InvalidRequestError) as captured:
+        miner.collect(
+            "raw",
+            parameters={"endpoint": "contributors", "items_path": f"outer.{token}"},
+        )
+    assert token not in str(captured.value)
+    assert transport.calls == []
+
+
+def test_api_relationship_commit_ceiling_is_reported_as_incomplete():
+    rows = [commit(f"{index:040x}") for index in range(250)]
+    miner, transport = setup(ok(rows), per_page=100)
+    result = miner.collect("pull_request_commits", parameters={"number": 2})
+    assert result.status is CollectionStatus.PARTIAL
+    assert len(result.records) == 250
+    assert result.manifest.source_metadata["api_record_ceiling"] == 250
+    assert result.manifest.failure.error_type == "GitHubPaginationLimit"
+    assert len(transport.calls) == 1

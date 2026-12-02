@@ -21,7 +21,12 @@ _TEXT = {
     "contains": operator.contains,
 }
 _ORDER = {"lt": operator.lt, "lte": operator.le, "gt": operator.gt, "gte": operator.ge}
-_TEMPORAL = {"before": operator.lt, "after": operator.gt}
+_TEMPORAL = {
+    "before": operator.lt,
+    "after": operator.gt,
+    "at_or_before": operator.le,
+    "at_or_after": operator.ge,
+}
 _URL_USERINFO = re.compile(r"://[^/\s?#]*@|(?:^|[\s(])//[^/\s?#]*@")
 _TIMESTAMP = re.compile(
     r"[0-9]{4}-[0-9]{2}-[0-9]{2}T[0-9]{2}:[0-9]{2}:[0-9]{2}"

@@ -8,7 +8,7 @@ A proposta é coletar, filtrar, normalizar, relacionar, transformar e exportar r
 
 ## Estado atual
 
-A versão **0.2.0** mantém o MVP local e acrescenta a integração GitHub via REST. A fachada `Miner` compõe provedores e coletores, filtra registros, aplica enriquecimentos sob demanda, projeta campos e devolve resultados e manifestos exportáveis em JSON e CSV.
+A versão **0.3.0** mantém o MVP local e a integração GitHub REST e acrescenta rotas autorizadas, composição de evidências, consultas temporais e histórico Git. A fachada `Miner` compõe provedores e coletores, filtra registros, aplica enriquecimentos sob demanda, projeta campos e devolve resultados e manifestos exportáveis em JSON e CSV.
 
 ## Instalação e verificação
 
@@ -24,6 +24,28 @@ python -m venv .venv
 ```
 
 Para instalar somente a biblioteca, execute `.venv/bin/python -m pip install .` a partir da raiz do checkout.
+
+## API rápida
+
+```python
+from mineflow import Miner, time_window
+
+local = Miner.from_git("/caminho/repositorio")
+commits = local.collect(
+    "commits", fields=["sha", "subject", "changed_files"], include=["changed_files"]
+)
+
+github = Miner.from_github("octocat/Hello-World", raw_routes=["contributors"])
+contributors = github.collect("raw", parameters={"endpoint": "contributors"})
+issues = github.collect(
+    "issues",
+    filters=time_window("created_at", "2025-01-01T00:00:00Z", "2025-03-01T00:00:00Z"),
+)
+```
+
+`include` solicita enriquecimentos e `fields` seleciona os campos retornados. Inclua `changed_files` também em `fields` para recebê-lo. Os atalhos coexistem com `Miner(repository, provider, collectors=...)`, `register_collector`, `register_enricher`, `CollectionRequest` e `collect_many`.
+
+Use `join_results` para associar registros, `compose_results` para reunir resultados e `file_history` e `observe_history` para investigar mudanças históricas. Consulte os guias de [endpoints autorizados](docs/raw-endpoints.md), [relacionamentos](docs/relationships.md) e [histórico](docs/history.md).
 
 ## Coleta de commits de Git local
 

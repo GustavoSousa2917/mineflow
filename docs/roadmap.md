@@ -11,8 +11,8 @@
 | 0.1.0 · exportação | Implementados JSON, CSV e manifesto independente com publicação protegida. |
 | 0.1.0 · MVP local | Consolidado com API, exemplos, documentação e distribuição local em wheel e sdist. |
 | 0.2.0 · GitHub REST | Implementados cliente HTTPS, autenticação opcional, paginação, retries, coletores especializados e enriquecimento de commits. |
-| v0.3 | Coleta de endpoints autorizados e transformação. |
-| v0.4 | Relacionamentos entre registros e consulta ao histórico. |
+| 0.3.0 · mineração avançada | Implementados endpoints autorizados, composição, evidências documentais e temporais e histórico local por primeiros pais. |
+| v0.4 | Transformações adicionais e novas capacidades de relacionamento. |
 | v0.5 | Exemplos de aplicações consumidoras e integração com a pesquisa externa. |
 | v1.0 | Consolidação da API, documentação e distribuição. |
 
@@ -29,7 +29,7 @@
 | Exportação | P0 | Como consumidor, quero exportar dados que possa reproduzir. | As exportações JSON e CSV são legíveis por seus respectivos parsers. O manifesto inclui referência resolvida, filtros, campos solicitados, versão e estado da execução. |
 | MVP local | P0 | Como integrador, quero instalar um artefato local em ambiente limpo. | Wheel e sdist oferecem a mesma API. O sdist contém as instruções, exemplos e fixtures necessárias à validação. |
 | v0.2 | P1 | Como usuário do GitHub, quero coletar registros paginados com autenticação. | Testes com respostas simuladas cobrem múltiplas páginas, retry limitado e interrupção marcada como parcial. O conjunto de coletores cobre os tipos especificados em RF-06. |
-| v0.3 | P2 | Como integrador, quero transformar registros e estender a coleta. | A coleta genérica valida endpoints autorizados. Testes cobrem a transformação dos registros selecionados. |
+| v0.3 | P2 | Como integrador, quero transformar registros e estender a coleta. | A coleta genérica valida endpoints autorizados. Testes cobrem composição de resultados, falhas parciais, proveniência, relações REST e histórico por primeiros pais. |
 | v0.4 | P2 | Como analista, quero conectar commits, pull requests e issues e consultar revisões históricas. | Dados de teste cobrem referências resolvidas e ausentes. É possível recuperar conteúdo anterior e posterior em revisões identificáveis. |
 | v0.5 | P3 | Como pesquisador, quero selecionar candidatos e reunir evidências em uma aplicação externa. | A aplicação registra evidências de padrões e motivações e documenta critérios de continuidade. A biblioteca pode ser instalada e usada sem essa aplicação. |
 | v1.0 | P3 | Como consumidor, quero instalar e usar uma versão estável. | A distribuição pode ser instalada em ambiente limpo, e os exemplos da documentação funcionam com a API publicada. |

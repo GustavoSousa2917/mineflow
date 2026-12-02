@@ -2,7 +2,7 @@
 
 import os
 import re
-from collections.abc import Callable, Iterator, Mapping
+from collections.abc import Callable, Iterator, Mapping, Sequence
 from datetime import datetime
 from urllib.parse import parse_qsl, urlencode, urljoin, urlsplit
 
@@ -25,6 +25,9 @@ _REPO = re.compile(r"[A-Za-z0-9_.-]{1,100}")
 _REF = re.compile(r"[A-Za-z0-9_./-]{1,255}")
 _ENDPOINTS = {
     "commits": "/commits",
+    "commit_pull_requests": "/commits/{sha}/pulls",
+    "pull_request_commits": "/pulls/{number}/commits",
+    "raw": "",
     "issues": "/issues",
     "pull_requests": "/pulls",
     "releases": "/releases",
@@ -94,11 +97,17 @@ def _parameters(request: CollectionRequest) -> tuple[str, dict[str, str | int | 
     query = dict(request.parameters or {})
     allowed = set()
     route = _ENDPOINTS[resource]
+    if "{sha}" in route:
+        allowed.add("sha")
+        sha = query.pop("sha", None)
+        if not isinstance(sha, str) or not _SHA.fullmatch(sha):
+            raise InvalidRequestError("Commit relationships require a full GitHub SHA.")
+        route = route.format(sha=sha)
     if "{number}" in route:
         allowed.add("number")
         number = query.get("number")
         if type(number) is not int or not 1 <= number <= 2**63 - 1:
-            raise InvalidRequestError("GitHub comments require a positive number.")
+            raise InvalidRequestError("GitHub resource requires a positive number.")
         route = route.format(number=number)
     if resource in ("issues", "pull_requests"):
         allowed.add("state")
@@ -132,6 +141,84 @@ def _parameters(request: CollectionRequest) -> tuple[str, dict[str, str | int | 
         raise InvalidRequestError("Unsupported parameters for this GitHub resource.")
     query.pop("number", None)
     return route, query
+
+
+def _safe_path(path: str) -> bool:
+    return bool(re.fullmatch(r"(?:/[A-Za-z0-9_.-]+)+", path)) and not any(
+        piece in (".", "..") for piece in path.split("/")
+    )
+
+
+def _repo_route(root: str, value: object) -> str:
+    if type(value) is not str or len(value) > 1024:
+        raise InvalidRequestError("Invalid repository-relative GitHub endpoint.")
+    path = value if value.startswith("/") else "/" + value
+    if not _safe_path(path):
+        raise InvalidRequestError("Invalid repository-relative GitHub endpoint.")
+    if path.startswith("/repos/"):
+        if path[: len(root)].lower() != root.lower() or (
+            len(path) > len(root) and path[len(root)] != "/"
+        ):
+            raise InvalidRequestError("The endpoint belongs to a different repository.")
+        return path[len(root) :]
+    if value.startswith("/") or path.startswith("/repositories/"):
+        raise InvalidRequestError(
+            "Use a repository-relative route or its full repository path."
+        )
+    return path
+
+
+def _raw_request(root: str, approved: frozenset[str], request: CollectionRequest):
+    params = request.parameters or {}
+    if params.keys() - {"endpoint", "query", "shape", "items_path"}:
+        raise InvalidRequestError("Unknown raw endpoint parameter.")
+    route = _repo_route(root, params.get("endpoint"))
+    if route not in approved:
+        raise InvalidRequestError("Raw endpoint is not on the repository allowlist.")
+    query = params.get("query", {})
+    if not isinstance(query, Mapping) or len(query) > 12:
+        raise InvalidRequestError("Raw query must be a mapping with at most 12 keys.")
+    for key, value in query.items():
+        if (
+            not re.fullmatch(r"[a-zA-Z][a-zA-Z0-9_]{0,63}", key)
+            or key.lower() == "page"
+            or (key.lower() == "per_page" and key != "per_page")
+            or re.search(r"token|secret|password|credential|auth|api_?key", key, re.I)
+            or (
+                type(value) is str
+                and (
+                    len(value) > 512
+                    or any(ord(c) < 32 or ord(c) == 127 for c in value)
+                    or "://" in value
+                    or value.startswith("//")
+                )
+            )
+            or (type(value) is int and not -(2**63) <= value < 2**63)
+        ):
+            raise InvalidRequestError("Unsafe or unsupported raw query parameter.")
+    if len({key.lower() for key in query}) != len(query):
+        raise InvalidRequestError("Duplicate raw query keys.")
+    if "per_page" in query and (
+        type(query["per_page"]) is not int or not 1 <= query["per_page"] <= 100
+    ):
+        raise InvalidRequestError("Raw per_page must be between 1 and 100.")
+    shape = params.get("shape", "list")
+    items = params.get("items_path")
+    if shape not in ("list", "object") or (
+        items is not None
+        and (
+            shape != "list"
+            or type(items) is not str
+            or not re.fullmatch(
+                r"[A-Za-z_][A-Za-z0-9_]{0,63}(?:\.[A-Za-z_][A-Za-z0-9_]{0,63}){0,7}",
+                items,
+            )
+        )
+    ):
+        raise InvalidRequestError("Invalid raw response shape or items_path.")
+    if shape == "object" and "per_page" in query:
+        raise InvalidRequestError("Raw object requests do not use per_page.")
+    return route, dict(query), shape, items.split(".") if items is not None else ()
 
 
 def _empty_repository(status: int, payload: object) -> bool:
@@ -171,6 +258,7 @@ class GitHubProvider:
         max_pages: int = 100,
         max_records: int = 10000,
         per_page: int = 100,
+        raw_routes: Sequence[str] = (),
         transport: HTTPTransport | None = None,
         clock: Callable[[], float] | None = None,
         sleep: Callable[[float], None] | None = None,
@@ -238,6 +326,16 @@ class GitHubProvider:
         )
         self._repository = f"{owner}/{repository}"
         self._root = f"/repos/{self._repository}"
+        if not isinstance(raw_routes, Sequence) or isinstance(
+            raw_routes, (str, bytes, bytearray)
+        ):
+            raise ConfigurationError("Raw routes must be a sequence.")
+        try:
+            self._raw_routes = frozenset(
+                _repo_route(self._root, route) for route in raw_routes
+            )
+        except InvalidRequestError:
+            raise ConfigurationError("Invalid raw route allowlist.") from None
         self._ref = ref
         self._max_requests = max_requests
         self._max_pages = max_pages
@@ -266,7 +364,13 @@ class GitHubProvider:
             raise InvalidRequestError(
                 "Request repository does not match the GitHub provider."
             )
-        route, query = _parameters(request)
+        if request.resource == "raw":
+            route, query, shape, items_path = _raw_request(
+                self._root, self._raw_routes, request
+            )
+        else:
+            route, query = _parameters(request)
+            shape, items_path = "list", ()
         if repository != self._repository:
             # Prevent an alternate spelling from bypassing credential-related URL checks.
             try:
@@ -275,9 +379,16 @@ class GitHubProvider:
                 raise InvalidRequestError(
                     "Request repository does not meet the GitHub URL policy."
                 ) from None
-        session = _GitHubSession(self, request.resource, route, query)
+        session = _GitHubSession(
+            self, request.resource, route, query, shape=shape, items_path=items_path
+        )
         try:
             self._client.validate_url(session._url(route, session.query))
+            if items_path:
+                # Check selectors recorded in provenance using the same credential policy.
+                self._client.validate_url(
+                    session._url(route, {"selector": ".".join(items_path)})
+                )
         except HTTPUnsafeURL:
             raise InvalidRequestError(
                 "Request parameters do not meet the GitHub URL policy."
@@ -289,12 +400,23 @@ class _GitHubSession:
     name = "github"
 
     def __init__(
-        self, config: GitHubProvider, resource: str, route: str, query: dict
+        self,
+        config: GitHubProvider,
+        resource: str,
+        route: str,
+        query: dict,
+        *,
+        shape: str = "list",
+        items_path: Sequence[str] = (),
     ) -> None:
         self.config = config
         self.resource = resource
         self.route = route
-        self.query = {**query, "per_page": config._per_page}
+        self.shape = shape
+        self.items_path = tuple(items_path)
+        self.query = (
+            {"per_page": config._per_page, **query} if shape == "list" else query
+        )
         self.budget = HTTPBudget(config._max_requests)
         self.pages = 0
         self.enrichment_pages = 0
@@ -354,6 +476,11 @@ class _GitHubSession:
         if not target or any(not 33 <= ord(char) <= 126 for char in target):
             raise GitHubPaginationError("Invalid GitHub pagination URL.")
         try:
+            raw_path = urlsplit(target).path
+            if raw_path and not _safe_path(
+                raw_path if raw_path.startswith("/") else "/" + raw_path
+            ):
+                raise GitHubPaginationError("Unsafe path in GitHub pagination URL.")
             url = urljoin(current, target)
             self.config._client.validate_url(url)
             parsed = urlsplit(url)
@@ -407,8 +534,9 @@ class _GitHubSession:
         extract: Callable[[object], list],
         *,
         enrichment: bool = False,
+        paginate: bool = True,
     ) -> Iterator[list]:
-        url = self._url(route, {**query, "page": 1})
+        url = self._url(route, {**query, "page": 1} if paginate else query)
         for page in range(1, self.config._max_pages + 1):
             payload, headers = self._get(url)
             if enrichment:
@@ -422,14 +550,41 @@ class _GitHubSession:
             target = _next_link(headers.get("link"))
             if target is None:
                 return
+            if not paginate:
+                raise GitHubPaginationError(
+                    "A raw object endpoint unexpectedly advertises pagination."
+                )
             if page == self.config._max_pages:
                 raise GitHubPaginationLimit("GitHub maximum page count reached.")
             url = self._continuation(url, target, route, query, page)
+
+    def raw_entries(self) -> Iterator[dict]:
+        def extract(value: object) -> list:
+            if self.shape == "object":
+                return [_mapping(value)]
+            for key in self.items_path:
+                value = _mapping(value).get(key)
+            return _list(value)
+
+        count = 0
+        for page in self._pages(
+            self.route, self.query, extract, paginate=self.shape == "list"
+        ):
+            for item in page:
+                if count == self.config._max_records:
+                    raise GitHubPaginationLimit("GitHub maximum record count reached.")
+                count += 1
+                yield _mapping(item)
 
     def entries(self, identity: Callable[[dict], object]) -> Iterator[dict]:
         if self.empty_commits:
             return
         seen = set()
+        cap = (
+            min(250, self.config._max_records)
+            if self.resource == "pull_request_commits"
+            else self.config._max_records
+        )
         for page in self._pages(self.route, self.query, _list):
             for raw in page:
                 row = _mapping(raw)
@@ -441,7 +596,7 @@ class _GitHubSession:
                 if key in seen:
                     self.duplicates += 1
                     continue
-                if len(seen) == self.config._max_records:
+                if len(seen) == cap:
                     raise GitHubPaginationLimit("GitHub maximum record count reached.")
                 seen.add(key)
                 yield row
@@ -449,6 +604,8 @@ class _GitHubSession:
             raise HTTPInvalidResponse(
                 "GitHub history is empty after resolving a commit."
             )
+        if self.resource == "pull_request_commits" and len(seen) == 250:
+            raise GitHubPaginationLimit("GitHub pull request commit ceiling reached.")
         if self.duplicates:
             raise GitHubDuplicateRecords(
                 "GitHub pagination returned repeated record IDs."
@@ -516,6 +673,10 @@ class _GitHubSession:
                 "backoff_seconds": client.backoff,
             },
         }
+        if self.resource == "raw":
+            metadata.update(shape=self.shape, items_path=self.items_path)
+        if self.resource == "pull_request_commits":
+            metadata["api_record_ceiling"] = 250
         if self.resource == "commits":
             metadata["resolution"] = {
                 "per_page": 1,

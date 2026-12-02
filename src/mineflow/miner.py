@@ -4,6 +4,7 @@ from collections.abc import Iterable, Iterator, Mapping, Sequence
 from contextlib import closing
 from dataclasses import replace
 from datetime import datetime, timezone
+from os import PathLike
 from types import MappingProxyType
 from typing import cast
 from uuid import uuid4
@@ -67,6 +68,45 @@ class Miner:
             for resource, collector in collectors.items():
                 self.register_collector(resource, collector)
 
+    @classmethod
+    def from_git(
+        cls,
+        path: str | PathLike[str],
+        *,
+        repository: str = "local-repository",
+        ref: str = "HEAD",
+        timeout: float = 30,
+    ) -> "Miner":
+        """Configure the official local collector and enricher."""
+        from .collectors import CommitCollector
+        from .enrichers import CommitEnricher
+        from .providers import LocalGitProvider
+
+        miner = cls(
+            repository,
+            LocalGitProvider(path, ref=ref, timeout=timeout),
+            collectors={"commits": CommitCollector()},
+        )
+        enricher = CommitEnricher(timeout=timeout)
+        miner.register_enricher("commits", enricher.names, enricher)
+        return miner
+
+    @classmethod
+    def from_github(cls, repository: str, **options: object) -> "Miner":
+        """Configure official GitHub collectors and commit enrichment."""
+        from .collectors import github_collectors
+        from .enrichers import GitHubCommitEnricher
+        from .providers import GitHubProvider
+
+        if not isinstance(repository, str) or repository.count("/") != 1:
+            raise ConfigurationError("GitHub repository must be owner/repository.")
+        owner, name = repository.split("/")
+        provider = GitHubProvider(owner, name, **options)
+        miner = cls(provider.repository, provider, collectors=github_collectors())
+        enricher = GitHubCommitEnricher()
+        miner.register_enricher("commits", enricher.names, enricher)
+        return miner
+
     def register_collector(self, resource: str, collector: Collector) -> None:
         """Register a collector under an unused resource name."""
         if not _is_public_identifier(resource):
@@ -85,8 +125,16 @@ class Miner:
         """Register one operation for one or more named fields of a resource."""
         self._enrichers.register(resource, names, enricher, self._provider)
 
-    def collect(self, request: CollectionRequest | str) -> CollectionResult:
-        """Collect a registered resource and return its records and manifest."""
+    def collect(
+        self, request: CollectionRequest | str, **options: object
+    ) -> CollectionResult:
+        """Accept a request or a resource name with CollectionRequest options."""
+        if options:
+            if not isinstance(request, str):
+                raise InvalidRequestError(
+                    "Options require a resource name, not a CollectionRequest."
+                )
+            request = CollectionRequest(request, **options)
         return self.collect_many((request,))[0]
 
     def collect_many(

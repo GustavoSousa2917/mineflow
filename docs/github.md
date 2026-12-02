@@ -83,3 +83,7 @@ python examples/github_collect.py owner/repo releases --output results/github-re
 python examples/github_collect.py owner/repo pull_request_review_comments --number 2
 python examples/github_collect.py demo/repo commits --offline-demo --files
 ```
+
+## Mineração avançada
+
+A versão 0.3.0 acrescenta `Miner.from_github("owner/repo")`, o [coletor genérico `raw`](raw-endpoints.md) para rotas autorizadas e [recursos de evidência](relationships.md) para commits de PRs e PRs associados a commits.

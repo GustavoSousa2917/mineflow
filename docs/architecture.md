@@ -247,3 +247,22 @@ sequenceDiagram
 ## Padrões e mecanismos
 
 `Miner` aplica o padrão estrutural GoF Facade. A arquitetura modular segue a ideia de portas e adaptadores. O registro por instância associa nomes a coletores, e a injeção de dependências compõe as extensões. `Protocol` e a iteração sobre `Iterable` são mecanismos de Python. `LocalGitProvider` aplica o padrão estrutural GoF Adapter ao traduzir comandos e falhas do Git para os contratos da biblioteca. `GitHubProvider` traduz recursos REST para os mesmos contratos. A seleção de `JSONExporter`, `CSVExporter` ou de uma extensão pelo contrato comum demonstra o padrão GoF Strategy. A escolha entre expressão declarativa e predicado injetado usa composição.
+
+## Mineração avançada
+
+```mermaid
+flowchart TD
+    App --> Miner
+    Miner --> GitHubProvider
+    Miner --> LocalGitProvider
+    GitHubProvider --> HTTPClient
+    LocalGitProvider --> GitCLI[Git CLI]
+    Miner --> Result[CollectionResult]
+    Result --> Composition[Funções de composição e evidências]
+    LocalGitProvider --> History[Histórico por primeiros pais]
+    History --> Miner
+    History --> Observer[Observador do consumidor]
+    Composition --> Export[JSON ou CSV]
+```
+
+`Miner.from_git` e `Miner.from_github` compõem as implementações oficiais por instância. Os contratos e a execução da fachada continuam genéricos. Composição e observações trabalham sobre resultados e conservam seus manifestos. O histórico fixa os dois extremos e reutiliza a coleta de commits e os enriquecimentos. Consulte o [ADR de mineração avançada](decisions/0007-advanced-mining.md).

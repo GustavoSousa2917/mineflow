@@ -18,6 +18,15 @@ if TYPE_CHECKING:
     from .contracts import Exporter
 
 
+def _public_parameter(key: object, value: object) -> bool:
+    return (
+        type(key) is str
+        and _is_public_identifier(key)
+        and type(value) in (str, int, bool)
+        and (type(value) is not str or _is_public_identifier(value))
+    )
+
+
 class CollectionStatus(str, Enum):
     COMPLETE = "complete"
     EMPTY = "empty"
@@ -31,7 +40,9 @@ class CollectionRequest:
     fields: Sequence[str] | None = None
     filters: RecordFilter | None = None
     include: Sequence[str] = ()
-    parameters: Mapping[str, str | int | bool] | None = None
+    parameters: (
+        Mapping[str, str | int | bool | Mapping[str, str | int | bool]] | None
+    ) = None
 
     def __post_init__(self) -> None:
         if not _is_public_identifier(self.resource):
@@ -56,14 +67,22 @@ class CollectionRequest:
             if not isinstance(self.parameters, Mapping):
                 raise InvalidRequestError("Resource parameters must be a mapping.")
             parameters = dict(self.parameters)
+            query = parameters.get("query")
+            if isinstance(query, Mapping):
+                query = dict(query)
+                if not all(
+                    _public_parameter(key, value) for key, value in query.items()
+                ):
+                    raise InvalidRequestError(
+                        "Expected public scalar query parameters."
+                    )
+                parameters["query"] = MappingProxyType(query)
             if any(
-                type(key) is not str
-                or not _is_public_identifier(key)
-                or type(value) not in (str, int, bool)
-                or (type(value) is str and not _is_public_identifier(value))
+                not _public_parameter(key, value)
                 for key, value in parameters.items()
+                if not (key == "query" and isinstance(value, Mapping))
             ):
-                raise InvalidRequestError("Expected public scalar resource parameters.")
+                raise InvalidRequestError("Expected public resource parameters.")
             object.__setattr__(
                 self, "parameters", MappingProxyType(parameters) if parameters else None
             )
