@@ -40,6 +40,12 @@ def fixture_transport(url, headers, timeout, max_bytes, /):
             "sha": _FIXTURE_SHA,
             "files": [{"filename": "demo.py", "status": "modified", "additions": 1}],
         }
+    elif route == ["commits", _FIXTURE_SHA, "pulls"]:
+        payload = [{"id": 2, "number": 2, "title": "PR sintético"}]
+    elif route == ["pulls", "2", "commits"]:
+        payload = [{"sha": _FIXTURE_SHA, "commit": {"message": "Commit sintético"}}]
+    elif route == ["contributors"]:
+        payload = [{"login": "demo", "contributions": 1}]
     elif route == ["issues"]:
         payload = [
             {
@@ -78,6 +84,8 @@ def main(argv=None):
     parser.add_argument(
         "--number", type=int, help="Número da issue ou do PR para comentários"
     )
+    parser.add_argument("--sha", help="SHA completo para PRs associados")
+    parser.add_argument("--endpoint", help="Rota exata para o recurso raw")
     parser.add_argument("--state", choices=("open", "closed", "all"))
     parser.add_argument("--prefix", help="Prefixo do assunto dos commits")
     parser.add_argument(
@@ -94,12 +102,17 @@ def main(argv=None):
         parser.error("Informe proprietário/repositório.")
     if (args.prefix is not None or args.files) and args.resource != "commits":
         parser.error("--prefix e --files se aplicam a commits.")
+    if (args.endpoint is not None) != (args.resource == "raw"):
+        parser.error("--endpoint é obrigatório e exclusivo para raw.")
+    if (args.sha is not None) != (args.resource == "commit_pull_requests"):
+        parser.error("--sha é obrigatório e exclusivo para commit_pull_requests.")
     owner, repo = args.repository.split("/")
     try:
         provider = GitHubProvider(
             owner,
             repo,
             ref=args.ref,
+            raw_routes=[args.endpoint] if args.endpoint is not None else (),
             use_env_token=not args.offline_demo,
             transport=fixture_transport if args.offline_demo else None,
         )
@@ -113,7 +126,12 @@ def main(argv=None):
         )
         parameters = {
             key: value
-            for key, value in (("number", args.number), ("state", args.state))
+            for key, value in (
+                ("number", args.number),
+                ("state", args.state),
+                ("endpoint", args.endpoint),
+                ("sha", args.sha),
+            )
             if value is not None
         }
         fields = (

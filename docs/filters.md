@@ -49,3 +49,7 @@ O manifesto registra a limitação `custom_filter` e exclui a função. Para rep
 - `discarded_count` informa quantos registros foram rejeitados pelo filtro.
 
 Uma coleta concluída com todos os registros descartados devolve `EMPTY`. Se o coletor sinalizar falha operacional depois de alguns registros, o estado será `PARTIAL` quando houver algum registro aceito e `FAILED` quando todos tiverem sido descartados. A falha continua registrada no manifesto em ambos os casos. Erros inesperados do coletor e exceções de filtros personalizados propagam.
+
+## Intervalos temporais
+
+`at_or_before` e `at_or_after` incluem o instante de referência. A função `time_window` combina dois limites e por padrão constrói um intervalo que inclui o início e exclui o fim. As comparações exigem fuso explícito e são feitas por instante. Consulte o [guia de relações e intervalos](relationships.md).

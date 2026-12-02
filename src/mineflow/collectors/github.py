@@ -195,6 +195,8 @@ def _branch_or_tag(row: dict) -> dict:
 
 _NORMALIZERS = {
     "commits": _commit,
+    "commit_pull_requests": _pull,
+    "pull_request_commits": _commit,
     "issues": _issue,
     "pull_requests": _pull,
     "releases": _release,
@@ -224,6 +226,11 @@ class GitHubCollector:
     ) -> Iterable[Mapping[str, object]]:
         self.validate_provider(provider)
         session = _github_session(provider)
+        if self.resource == "raw":
+            for row in session.raw_entries():
+                session.collected += 1
+                yield row
+            return
         number = None
         if self.resource.endswith("_comments"):
             number = int(session.route.split("/")[2])
@@ -247,11 +254,30 @@ class GitHubCollector:
                 normalized = _NORMALIZERS[self.resource](raw)
             else:
                 normalized = self._comment(raw, number)
+            if self.resource == "commit_pull_requests":
+                number_value = raw.get("number")
+                if type(number_value) is not int or number_value <= 0:
+                    raise HTTPInvalidResponse(
+                        "GitHub relationship is missing a pull request number."
+                    )
+                sha = session.route.split("/")[2]
+                normalized.update(
+                    sha=sha,
+                    relationship="commit_pull_request",
+                    evidence_kind="api_confirmed",
+                    pull_request_number=number_value,
+                )
+            elif self.resource == "pull_request_commits":
+                normalized.update(
+                    relationship="pull_request_commit",
+                    evidence_kind="api_confirmed",
+                    pull_request_number=int(session.route.split("/")[2]),
+                )
             session.collected += 1
             yield normalized
 
     def _identity(self, row: dict) -> object:
-        if self.resource == "commits":
+        if self.resource in ("commits", "pull_request_commits"):
             return _sha(row.get("sha"))
         if self.resource in ("tags", "branches"):
             name = row.get("name")

@@ -335,6 +335,63 @@ class LocalGitProvider:
             )
         ):
             raise history_error
+        yield from self._read_commit_objects(listing, ids)
+
+    def first_parent_range(
+        self, start: str, end: str, /, *, limit: int
+    ) -> tuple[tuple[str, ...], bool]:
+        """Return a bounded, newest-first range, excluding a verified first-parent base."""
+        _validate_pair(end, start)
+        if type(limit) is not int or not 1 <= limit <= 100000:
+            raise ConfigurationError("Invalid first-parent history limit.")
+        error = GitHistoryError("Could not verify the first-parent interval.")
+        count_result = self._git(
+            ["rev-list", "--first-parent", "--count", end, "^" + start, "--"],
+            error=error,
+            max_output=32,
+        )
+        if count_result is None or not re.fullmatch(rb"[0-9]{1,20}\n", count_result):
+            raise error
+        count = int(count_result)
+        base = self._git(
+            [
+                "rev-list",
+                "--first-parent",
+                f"--skip={count}",
+                "--max-count=1",
+                end,
+                "--",
+            ],
+            error=error,
+            max_output=len(end) + 1,
+        )
+        if base != start.encode("ascii") + b"\n":
+            raise GitHistoryError(
+                "The start is not a verifiable first-parent ancestor."
+            )
+        length = min(count, limit)
+        if not length:
+            return (), False
+        listing = self._git(
+            ["rev-list", "--first-parent", f"--max-count={length}", end, "--"],
+            error=error,
+            max_output=length * (len(end) + 1),
+        )
+        if listing is None or not listing.endswith(b"\n"):
+            raise error
+        ids = listing.splitlines()
+        if (
+            len(ids) != length
+            or ids[0] != end.encode("ascii")
+            or any(len(oid) != len(end) or not _OBJECT_ID.fullmatch(oid) for oid in ids)
+        ):
+            raise error
+        return tuple(oid.decode("ascii") for oid in ids), count > limit
+
+    def _read_commit_objects(
+        self, listing: bytes, ids: list[bytes]
+    ) -> Iterator[tuple[str, bytes]]:
+        history_error = GitHistoryError("Git history could not be read.")
         output = self._git(["cat-file", "--batch"], error=history_error, data=listing)
         assert output is not None
         frames = BytesIO(output)

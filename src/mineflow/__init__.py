@@ -24,8 +24,16 @@ from .errors import (
     OperationalError,
     UnknownResourceError,
 )
+from .evidence import (
+    compose_results,
+    join_results,
+    temporal_evidence,
+    textual_references,
+    time_window,
+)
 from .exporters import CSVExporter, JSONExporter
 from .filters import RecordFilter
+from .history import Observation, file_history, observe_history
 from .miner import Miner
 from .models import (
     CollectionContext,
@@ -70,5 +78,13 @@ __all__ = [
     "RequestSession",
     "RecordFilter",
     "UnknownResourceError",
+    "Observation",
+    "compose_results",
+    "file_history",
+    "join_results",
+    "observe_history",
+    "temporal_evidence",
+    "textual_references",
+    "time_window",
     "__version__",
 ]
