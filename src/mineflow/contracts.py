@@ -1,9 +1,9 @@
 """Structural contracts for source and collector extensions."""
 
 from collections.abc import Iterable, Mapping
-from typing import Protocol, runtime_checkable
+from typing import Protocol, TextIO, runtime_checkable
 
-from .models import CollectionContext, Enrichment
+from .models import CollectionContext, CollectionResult, Enrichment
 
 
 class Provider(Protocol):
@@ -44,4 +44,14 @@ class Enricher(Protocol):
         /,
     ) -> Mapping[str, Enrichment]:
         """Return exactly the requested fields and their public provenance."""
+        ...
+
+
+class Exporter(Protocol):
+    """Serialize a collection to an already opened text stream."""
+
+    def write(
+        self, result: CollectionResult, stream: TextIO, /, *, include_manifest: bool
+    ) -> None:
+        """Write a document without closing the stream or mutating the result."""
         ...

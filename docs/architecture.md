@@ -1,6 +1,6 @@
 # Arquitetura
 
-A versão 0.1.0 implementa a fachada, o núcleo de coleta e a coleta básica de commits do Git local e a filtragem e o enriquecimento sob demanda. Fontes remotas e exportação fazem parte do [roadmap](roadmap.md).
+O MVP 0.1.0 reúne o núcleo de coleta, o provedor Git local, a filtragem e o enriquecimento sob demanda. A exportação JSON e CSV atua sobre resultados já coletados. Fontes remotas fazem parte do [roadmap](roadmap.md).
 
 ## Responsabilidades
 
@@ -17,6 +17,7 @@ A versão 0.1.0 implementa a fachada, o núcleo de coleta e a coleta básica de 
 | Motor de filtros | Valida expressões declarativas e avalia predicados sobre registros de qualquer coletor. |
 | `CollectionRequest` e `CollectionContext` | Representam o recurso, os campos e o filtro selecionados pelo usuário, e o repositório e revisão entregues ao coletor. |
 | `CollectionResult` e `ExecutionManifest` | Expõem os registros aceitos e os dados que descrevem a execução. |
+| `Exporter` | Serializa resultados a um fluxo de texto, com JSON e CSV como estratégias intercambiáveis. |
 | Aplicação consumidora | Escolhe e injeta extensões e interpreta os registros de acordo com seu domínio. |
 
 ```mermaid
@@ -32,6 +33,8 @@ flowchart LR
     LocalGit --> CLI[Git CLI]
     Miner --> Filters[Motor de filtros]
     Miner --> Result[Resultado e manifesto]
+    Result --> Export[Publicação de arquivos]
+    Export --> Strategy[Exporter: JSON ou CSV]
 ```
 
 ## Contratos e execução
@@ -197,6 +200,25 @@ sequenceDiagram
 
 A recuperação de conteúdo reutiliza os IDs da comparação e mantém as falhas individuais no valor e na proveniência. [Conteúdo histórico](source-snapshots.md)
 
+A exportação recebe o resultado materializado. O publicador prepara arquivos temporários, delega a serialização ao `Exporter` selecionado e publica os destinos. [Esquema e falhas de publicação](exporting.md)
+
+```mermaid
+sequenceDiagram
+    actor Consumer as Consumidor
+    participant Result as CollectionResult
+    participant Publish as Publicador
+    participant Exporter
+    Consumer->>Result: export(destino, opções)
+    Result->>Publish: preparar saídas
+    Publish->>Exporter: write(resultado, fluxo)
+    Exporter-->>Publish: documento escrito
+    opt manifesto auxiliar solicitado
+        Publish->>Publish: preparar JSON do manifesto
+    end
+    Publish->>Publish: publicar principal e depois o auxiliar
+    Publish-->>Consumer: caminhos efetivamente publicados
+```
+
 ## Padrões e mecanismos
 
-`Miner` aplica o padrão estrutural GoF Facade. A arquitetura modular segue a ideia de portas e adaptadores. O registro por instância associa nomes a coletores, e a injeção de dependências compõe as extensões. `Protocol` e a iteração sobre `Iterable` são mecanismos de Python. `LocalGitProvider` aplica o padrão estrutural GoF Adapter ao traduzir comandos e falhas do Git para os contratos da biblioteca. A escolha entre expressão declarativa e predicado injetado usa composição.
+`Miner` aplica o padrão estrutural GoF Facade. A arquitetura modular segue a ideia de portas e adaptadores. O registro por instância associa nomes a coletores, e a injeção de dependências compõe as extensões. `Protocol` e a iteração sobre `Iterable` são mecanismos de Python. `LocalGitProvider` aplica o padrão estrutural GoF Adapter ao traduzir comandos e falhas do Git para os contratos da biblioteca. A seleção de `JSONExporter`, `CSVExporter` ou de uma extensão pelo contrato comum demonstra o padrão GoF Strategy. A escolha entre expressão declarativa e predicado injetado usa composição.

@@ -1,6 +1,8 @@
 """Run a collection with an in-memory provider and a custom collector."""
 
-from collections.abc import Iterable, Mapping
+import argparse
+from collections.abc import Iterable, Mapping, Sequence
+from pathlib import Path
 
 from mineflow import (
     CollectionContext,
@@ -51,7 +53,12 @@ class ReleaseStage:
         }
 
 
-def main() -> None:
+def main(argv: Sequence[str] | None = None) -> None:
+    parser = argparse.ArgumentParser(
+        description="Coleta e exporta releases sintéticas."
+    )
+    parser.add_argument("--output", type=Path, help="Destino JSON ou CSV opcional")
+    args = parser.parse_args(argv)
     miner = Miner("demo", MemoryProvider(), collectors={"releases": ReleaseCollector()})
     miner.register_enricher("releases", "stage", ReleaseStage())
     result = miner.collect(
@@ -61,6 +68,9 @@ def main() -> None:
     print(f"Revision: {result.manifest.revision}")
     for record in result.records:
         print(dict(record))
+    if args.output is not None:
+        for path in result.export(args.output):
+            print(path)
 
 
 if __name__ == "__main__":

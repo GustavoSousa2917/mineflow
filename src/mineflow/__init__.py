@@ -1,14 +1,22 @@
 """A generic and extensible library for mining software repositories."""
 
 from ._version import __version__
-from .contracts import Collector, ContextProvider, Enricher, Provider
+from .contracts import Collector, ContextProvider, Enricher, Exporter, Provider
 from .errors import (
     ConfigurationError,
+    ExportConfigurationError,
+    ExportConflictError,
+    ExportDestinationError,
+    ExportError,
+    ExportFormatError,
+    ExportSerializationError,
+    ExportWriteError,
     InvalidRequestError,
     MineFlowError,
     OperationalError,
     UnknownResourceError,
 )
+from .exporters import CSVExporter, JSONExporter
 from .filters import RecordFilter
 from .miner import Miner
 from .models import (
@@ -35,6 +43,16 @@ __all__ = [
     "Enrichment",
     "EnrichmentAttempt",
     "ExecutionManifest",
+    "ExportConfigurationError",
+    "ExportConflictError",
+    "ExportDestinationError",
+    "ExportError",
+    "ExportFormatError",
+    "ExportSerializationError",
+    "ExportWriteError",
+    "Exporter",
+    "CSVExporter",
+    "JSONExporter",
     "InvalidRequestError",
     "MineFlowError",
     "Miner",

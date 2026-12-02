@@ -8,7 +8,8 @@
 | 0.1.0 · filtros | Implementados operadores genéricos, composição lógica, predicados personalizados e contagens no manifesto. |
 | 0.1.0 · enriquecimento | Implementados patch e arquivos modificados sob demanda, com limites e proveniência. |
 | 0.1.0 · conteúdo histórico | Implementada a recuperação dos lados anterior e posterior, com seleção, limites e estados por arquivo. |
-| v0.1 · próximas entregas | Exportação JSON e CSV. |
+| 0.1.0 · exportação | Implementados JSON, CSV e manifesto independente com publicação protegida. |
+| 0.1.0 · MVP local | Consolidado com API, exemplos, documentação e distribuição local em wheel e sdist. |
 | v0.2 | GitHub, autenticação, paginação, retry e coletores especializados. |
 | v0.3 | Coleta de endpoints autorizados e transformação. |
 | v0.4 | Relacionamentos entre registros e consulta ao histórico. |
@@ -25,7 +26,8 @@
 | Filtros | P0 | Como usuário, quero selecionar candidatos de qualquer fonte e saber quantos registros foram descartados. | Operadores genéricos incluem prefixo e comparações temporais. A validação precede o acesso à fonte, e o manifesto distingue as três contagens. |
 | Enriquecimento | P0 | Como usuário, quero obter diferenças para os commits selecionados. | Os campos aparecem quando solicitados. O manifesto registra a base usada e as indisponibilidades. |
 | Conteúdo histórico | P0 | Como usuário, quero recuperar os blobs associados a uma alteração. | O conteúdo é associado ao lado, caminho e SHA, com estados explícitos para indisponibilidade e limites. |
-| v0.1 | P0 | Como consumidor, quero exportar dados que possa reproduzir. | As exportações JSON e CSV são legíveis por seus respectivos parsers. O manifesto inclui referência resolvida, filtros, campos solicitados, versão e estado da execução. |
+| Exportação | P0 | Como consumidor, quero exportar dados que possa reproduzir. | As exportações JSON e CSV são legíveis por seus respectivos parsers. O manifesto inclui referência resolvida, filtros, campos solicitados, versão e estado da execução. |
+| MVP local | P0 | Como integrador, quero instalar um artefato local em ambiente limpo. | Wheel e sdist oferecem a mesma API. O sdist contém as instruções, exemplos e fixtures necessárias à validação. |
 | v0.2 | P1 | Como usuário do GitHub, quero coletar registros paginados com autenticação. | Testes com respostas simuladas cobrem múltiplas páginas, retry limitado e interrupção marcada como parcial. O conjunto de coletores cobre os tipos especificados em RF-06. |
 | v0.3 | P2 | Como integrador, quero transformar registros e estender a coleta. | A coleta genérica valida endpoints autorizados. Testes cobrem a transformação dos registros selecionados. |
 | v0.4 | P2 | Como analista, quero conectar commits, pull requests e issues e consultar revisões históricas. | Dados de teste cobrem referências resolvidas e ausentes. É possível recuperar conteúdo anterior e posterior em revisões identificáveis. |

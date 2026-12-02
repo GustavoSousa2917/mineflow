@@ -83,4 +83,6 @@ O manifesto mantém o `include` normalizado, os limites por nome e um `Enrichmen
 
 Cada tentativa registra o índice zero-based do registro entregue, o campo, a política, a referência, a base e o motivo de indisponibilidade quando houver. Os contadores `completed_enrichments` e `unavailable_enrichments` contam campos. `enriched_count` conta registros com todos os campos solicitados concluídos. Os contadores de filtragem mantêm a semântica anterior e `record_count` coincide com os registros entregues. O manifesto guarda somente identificadores e parâmetros públicos, sem payload, caminho local ou stderr. O número de tentativas em memória cresce com o produto entre registros aceitos e campos solicitados. Os limites do Git não restringem esse crescimento.
 
-Para reproduzir o resultado de Git, preserve a revisão, a disponibilidade dos objetos, a versão do Git e os parâmetros do enriquecedor. Para extensões próprias, preserve também seu código, parâmetros e estado externo. A análise semântica, a exportação e o streaming completo pertencem a etapas posteriores.
+Para reproduzir o resultado de Git, preserve a revisão, a disponibilidade dos objetos, a versão do Git e os parâmetros do enriquecedor. Para extensões próprias, preserve também seu código, parâmetros e estado externo. A análise semântica e o streaming completo pertencem a etapas posteriores.
+
+Para serializar registros e proveniência, veja [exportação JSON e CSV](exporting.md).
