@@ -4,6 +4,7 @@ import math
 from collections.abc import Mapping, Sequence
 from dataclasses import dataclass
 from types import MappingProxyType
+from typing import cast
 
 from ._identifiers import _is_public_identifier
 from .contracts import Enricher, Provider
@@ -127,11 +128,23 @@ def _enrich(
                     outcome.reference,
                     outcome.base,
                     outcome.unavailable,
+                    outcome.incomplete,
                 )
             ):
                 raise TypeError(
                     "Enricher must return Enrichment values with public provenance."
                 )
+            if outcome.unavailable is not None and outcome.incomplete is not None:
+                raise TypeError(
+                    "An enrichment cannot be both unavailable and incomplete."
+                )
+            if outcome.metadata is not None and not isinstance(
+                outcome.metadata, Mapping
+            ):
+                raise TypeError("Enrichment metadata must be a mapping.")
+            metadata = cast(
+                Mapping[str, object] | None, _freeze_metadata(outcome.metadata, 0)
+            )
             if outcome.unavailable is None:
                 record[name] = outcome.value
             elif outcome.value is not None:
@@ -144,6 +157,29 @@ def _enrich(
                     outcome.reference,
                     outcome.base,
                     outcome.unavailable,
+                    outcome.incomplete,
+                    metadata,
                 )
             )
     return attempts
+
+
+def _freeze_metadata(value: object, depth: int) -> object:
+    if depth > 5:
+        raise TypeError("Enrichment metadata is too deeply nested.")
+    if value is None or type(value) in (int, bool):
+        return value
+    if type(value) is str and _is_public_identifier(value):
+        return value
+    if isinstance(value, Mapping):
+        snapshot = {}
+        for key, item in value.items():
+            if type(key) is not str or not _is_public_identifier(key):
+                raise TypeError("Enrichment metadata keys must be public identifiers.")
+            snapshot[key] = _freeze_metadata(item, depth + 1)
+        return MappingProxyType(snapshot)
+    if isinstance(value, (tuple, list)):
+        return tuple(_freeze_metadata(item, depth + 1) for item in value)
+    raise TypeError(
+        "Enrichment metadata must contain public identifiers or scalar counts."
+    )

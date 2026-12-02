@@ -45,6 +45,8 @@ O exemplo `python examples/custom_collector.py` demonstra um enriquecedor sinté
 
 A comparação recebe o SHA do registro e jamais consulta novamente uma referência móvel para escolher o commit. Isso funciona com SHA-1 e SHA-256. Em histórico shallow, um pai declarado precisa estar disponível localmente. Caso contrário, `shallow_base_unavailable` identifica a indisponibilidade e o manifesto preserva o SHA do pai.
 
+Os campos `source_before` e `source_after` recuperam conteúdo histórico por ID de blob, independentemente do patch. [API, estados e limites](source-snapshots.md)
+
 O campo `diff` é um patch textual UTF-8 do Git, com três linhas de contexto. Um patch vazio é `""`. Um arquivo reconhecido como binário pelo Git aparece apenas com metadados e indicação de binário. Bytes de controle não textuais ou uma codificação de patch inválida resultam em `non_text_patch`. O campo `changed_files` combina a saída `--raw` e `--numstat` delimitada por NUL. Uma comparação sem alterações devolve `()`.
 
 ## Arquivos modificados
@@ -73,7 +75,7 @@ No ambiente POSIX, a leitura de stdout para as comparações é limitada durante
 
 A preparação cria um diretório administrativo temporário sem índice, sem configuração local do repositório analisado e sem remotos. O Git lê o banco de objetos existente e os atributos versionados fixados no SHA. Configurações globais e atributos globais ou de sistema ficam isolados. O adaptador bloqueia substituição de objetos, busca preguiçosa e transportes. Diff externo, textconv e filtros externos ficam fora do caminho de comparação. O diretório analisado permanece intacto, e o diretório temporário é removido ao sair. O patch pode conter segredos do histórico. O consumidor é responsável por armazenar, revisar e compartilhar esse conteúdo.
 
-Quando um enriquecimento falha, seu campo fica **ausente**. Um enriquecimento bem-sucedido pode retornar explicitamente `None`, uma string vazia ou uma sequência vazia. O núcleo preserva os metadados básicos e os enriquecimentos concluídos, continua com os demais grupos e registros e retorna `PARTIAL` se entregou registros com enriquecimento incompleto. `FAILED` permanece reservado para falhas sem registros entregues. Erros inesperados e violações do contrato propagam. Uma falha posterior da coleta permanece como falha principal, com as indisponibilidades de enriquecimento preservadas separadamente.
+Quando um enriquecimento falha por inteiro, seu campo fica **ausente**. Um campo parcialmente recuperado permanece presente e registra `incomplete` na tentativa. O contador `partial_enrichments` distingue esses campos dos concluídos e dos indisponíveis. Um enriquecimento bem-sucedido pode retornar explicitamente `None`, uma string vazia ou uma sequência vazia. O núcleo preserva os metadados básicos e os enriquecimentos concluídos, continua com os demais grupos e registros e retorna `PARTIAL` se entregou registros com enriquecimento incompleto. `FAILED` permanece reservado para falhas sem registros entregues. Erros inesperados e violações do contrato propagam. Uma falha posterior da coleta permanece como falha principal, com as indisponibilidades de enriquecimento preservadas separadamente.
 
 ## Manifesto e reprodutibilidade
 
@@ -81,4 +83,4 @@ O manifesto mantém o `include` normalizado, os limites por nome e um `Enrichmen
 
 Cada tentativa registra o índice zero-based do registro entregue, o campo, a política, a referência, a base e o motivo de indisponibilidade quando houver. Os contadores `completed_enrichments` e `unavailable_enrichments` contam campos. `enriched_count` conta registros com todos os campos solicitados concluídos. Os contadores de filtragem mantêm a semântica anterior e `record_count` coincide com os registros entregues. O manifesto guarda somente identificadores e parâmetros públicos, sem payload, caminho local ou stderr. O número de tentativas em memória cresce com o produto entre registros aceitos e campos solicitados. Os limites do Git não restringem esse crescimento.
 
-Para reproduzir o resultado de Git, preserve a revisão, a disponibilidade dos objetos, a versão do Git e os parâmetros do enriquecedor. Para extensões próprias, preserve também seu código, parâmetros e estado externo. A análise de código-fonte anterior e posterior, a exportação e o streaming completo pertencem a etapas posteriores.
+Para reproduzir o resultado de Git, preserve a revisão, a disponibilidade dos objetos, a versão do Git e os parâmetros do enriquecedor. Para extensões próprias, preserve também seu código, parâmetros e estado externo. A análise semântica, a exportação e o streaming completo pertencem a etapas posteriores.
