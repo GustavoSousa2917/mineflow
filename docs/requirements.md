@@ -7,7 +7,7 @@ P0 cobre a fundação, o núcleo e a primeira entrega funcional, conforme o esta
 | ID | Prioridade | Estado | Requisito |
 | --- | --- | --- | --- |
 | RF-01 | P0 | Fundação | Instalar e importar `mineflow` e consultar a versão do pacote. |
-| RF-02 | P0 | Planejado v0.1 | Coletar commits de Git local via `Miner` e filtrar por prefixo da mensagem. |
+| RF-02 | P0 | Implementado v0.1 | Coletar commits alcançáveis de uma revisão Git local via `Miner`, em ordem topológica, e sinalizar históricos shallow. |
 | RF-03 | P0 | Planejado v0.1 | Incluir diferenças e arquivos modificados sob solicitação. |
 | RF-04 | P0 | Planejado v0.1 | Exportar registros em JSON e CSV e integrar o manifesto de execução à exportação. |
 | RF-05 | P1 | Planejado v0.2 | Coletar dados de GitHub com autenticação, paginação, retry limitado e indicação explícita de resultados parciais. |
@@ -19,6 +19,7 @@ P0 cobre a fundação, o núcleo e a primeira entrega funcional, conforme o esta
 | RF-11 | P3 | Planejado v0.5 | Demonstrar o uso da API por uma aplicação científica externa. |
 | RF-12 | P0 | Implementado no núcleo | Injetar provedores e registrar coletores por instância, coletar um recurso ou um lote e gerar um manifesto por solicitação. |
 | RF-13 | P0 | Implementado no núcleo | Projetar campos de primeiro nível e distinguir resultados completos, vazios, parciais e com falha. |
+| RF-14 | P0 | Planejado v0.1 | Filtrar commits por prefixo da mensagem. |
 
 ## Requisitos não funcionais
 
@@ -31,6 +32,7 @@ P0 cobre a fundação, o núcleo e a primeira entrega funcional, conforme o esta
 | RNF-05 | P1 | Processar registros incrementalmente quando isso reduzir o uso de memória e explicitar falhas que interrompam a coleta. |
 | RNF-06 | P1 | Preferir a biblioteca padrão e validar extensões por contratos documentados. |
 | RNF-07 | P3 | Documentar instalação, API pública e exemplos para distribuição estável. |
+| RNF-08 | P0 | O adaptador Git local deve usar o Git CLI em modo de leitura, com timeout e sem acesso remoto. |
 
 ## Escopo da aplicação científica
 

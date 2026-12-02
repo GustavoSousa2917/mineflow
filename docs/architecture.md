@@ -1,6 +1,6 @@
 # Arquitetura
 
-A versão 0.1.0 implementa a fachada e o núcleo de coleta. Fontes reais, filtros, enriquecimento e exportação fazem parte do [roadmap](roadmap.md).
+A versão 0.1.0 implementa a fachada, o núcleo de coleta e a coleta básica de commits do Git local. Fontes remotas, filtros, enriquecimento e exportação fazem parte do [roadmap](roadmap.md).
 
 ## Responsabilidades
 
@@ -8,6 +8,9 @@ A versão 0.1.0 implementa a fachada e o núcleo de coleta. Fontes reais, filtro
 | --- | --- |
 | `Miner` | Valida solicitações, resolve uma revisão por chamada e coordena os coletores registrados na instância. |
 | `Provider` | Identifica a fonte e resolve uma referência pública de revisão, quando disponível. |
+| `ContextProvider` | Capacidade opcional para devolver a revisão e limitações observadas na resolução. |
+| `LocalGitProvider` | Adapta o Git CLI para resolução de revisões e leitura de objetos de commit. |
+| `CommitCollector` | Normaliza objetos de commit em registros MineFlow. |
 | `Collector` | Obtém dados com uma capacidade apropriada do provedor e produz registros normalizados. |
 | `CollectionRequest` e `CollectionContext` | Representam o recurso e os campos selecionados pelo usuário, e o repositório e revisão entregues ao coletor. |
 | `CollectionResult` e `ExecutionManifest` | Expõem os registros aceitos e os dados que descrevem a execução. |
@@ -18,9 +21,10 @@ flowchart LR
     Consumer[Aplicação consumidora] --> Miner["Fachada · Miner"]
     Miner --> Registry["Registro por instância"]
     Miner --> Contracts["Contratos · Provider e Collector"]
-    Provider[Implementação de provedor] -. satisfaz .-> Contracts
-    Collector[Implementação de coletor] -. satisfaz .-> Contracts
-    Collector --> Provider
+    LocalGit[LocalGitProvider] -. satisfaz .-> Contracts
+    Commits[CommitCollector] -. satisfaz .-> Contracts
+    Commits -->|capacidade de ler objetos| LocalGit
+    LocalGit --> CLI[Git CLI]
     Miner --> Result[Resultado e manifesto]
 ```
 
@@ -31,6 +35,7 @@ flowchart LR
 - `Miner.collect(request)` aceita o nome exato do recurso ou uma `CollectionRequest`. `collect_many(requests)` valida o lote inteiro antes de acessar a fonte e devolve uma tupla na ordem recebida, com entradas repetidas preservadas. Um lote vazio devolve uma tupla vazia sem consultar a fonte. Colisões no registro geram `ConfigurationError`. Solicitações inválidas geram `InvalidRequestError`, com `UnknownResourceError` para recursos sem coletor. Todas derivam de `MineFlowError`.
 - `CollectionRequest.fields` seleciona chaves de primeiro nível. `None` preserva todos os campos. A seleção explícita preserva a ordem da primeira ocorrência de cada campo, omite campos ausentes e mantém valores presentes iguais a `None`. Uma lista vazia produz um mapeamento vazio por registro coletado, sem alterar a contagem.
 - Cada manifesto tem um `execution_id` UUID v4 distinto, inclusive em lotes com recursos repetidos. Registra a fonte, o repositório, a revisão repassada ao coletor, a versão da biblioteca, a solicitação normalizada, os horários UTC, a quantidade e o estado. O horário inicial é compartilhado pelo lote e inclui a resolução. O término é registrado por solicitação.
+- Um provedor que também satisfaz `ContextProvider` pode devolver `CollectionContext` com códigos públicos de limitação. O núcleo preserva o identificador público de repositório e inclui esses códigos no manifesto. Provedores existentes continuam usando `resolve(repository)`.
 - O manifesto reflete a revisão informada pelo provedor. Para garantir a leitura da revisão registrada, o coletor deve respeitar o contexto. Quando o provedor devolve `None` com sucesso, o manifesto inclui `revision_unavailable` em `limitations`. Quando a resolução falha, `failure.stage` registra `resolve` e a revisão fica ausente.
 - Os parâmetros efetivos são o recurso e a seleção de campos copiada para uma tupla. Valores aninhados são rejeitados. O núcleo usa apenas o nome e a revisão pública fornecidos pelo provedor. URLs com credenciais na autoridade, query ou fragmento são rejeitadas nos identificadores registrados, sem reproduzir o valor no erro. Tokens em caminhos ou identificadores opacos exigem cuidado do consumidor e das extensões. A configuração de autenticação deve permanecer no provedor.
 
@@ -42,6 +47,29 @@ flowchart LR
 | `FAILED` | A resolução da revisão falhou ou o coletor foi interrompido antes de aceitar registros. |
 
 Configuração inválida gera `ConfigurationError`. Solicitações inválidas geram `InvalidRequestError` antes do acesso à fonte. Provedores e coletores devem traduzir falhas operacionais esperadas em `OperationalError`. A fachada registra somente a etapa e a classe dessa exceção, sem mensagem ou causa. Uma falha operacional de resolução afeta todo o lote. Uma falha operacional de coleta afeta sua solicitação, preserva os registros aceitos e permite continuar com as demais. Exceções fora de `OperationalError`, violações de contrato e interrupções de processo propagam e encerram a chamada, sem retornar o lote.
+
+## Git local e coleta de commits
+
+`LocalGitProvider(path, *, ref="HEAD", timeout=30.0)` aceita caminhos absolutos e relativos à criação do objeto. Informe a raiz de um repositório comum, bare ou worktree. Forneça separadamente a `Miner` um identificador público para o manifesto. O adaptador usa o Git CLI no `PATH`, com Git 2.45+ como ambiente de referência. Cada comando tem seu próprio timeout em segundos. O exemplo executável é `python examples/local_commits.py CAMINHO --ref HEAD`.
+
+HEAD, branches, tags e hashes (inclusive abreviaturas não ambíguas) são resolvidos para um identificador completo de commit, independentemente do tamanho do hash. Referências inexistentes, que começam por hífen ou apontam para objetos que não são commits geram `FAILED` na resolução. Para `HEAD` simbólico não nascido em um repositório sem refs, a coleta devolve `EMPTY`, revisão ausente e `revision_unavailable`. Uma referência explícita inexistente continua sendo falha mesmo em um repositório vazio. Se HEAD aponta para uma referência presente, mas inválida, a resolução sinaliza falha de repositório.
+
+O coletor parte do SHA repassado pelo núcleo e percorre somente os commits alcançáveis, sem reler HEAD e sem incluir automaticamente outras branches. A ordem é a de `git rev-list --topo-order`, com descendentes antes de seus ancestrais. As datas individuais são preservadas, e a ordem não é cronológica. Em repositórios shallow, o manifesto registra `shallow_history`. Somente o trecho local alcançável é percorrido, e os IDs dos pais declarados são preservados mesmo quando seus objetos não estão disponíveis. Assim, um commit de fronteira não é confundido com um commit raiz.
+
+O Git devolve os objetos em quadros com tamanho explícito. O coletor decodifica identidades e mensagem usando a codificação declarada pelo commit ou UTF-8 quando ausente. Dados que não podem ser lidos ou decodificados geram falha operacional. Um erro após registros aceitos preserva esses registros e a revisão no resultado `PARTIAL`. Em clones parciais, objetos ausentes geram falha operacional sem busca remota. A saída binária do Git e os registros são materializados em memória.
+
+| Campos | Tipo e representação |
+| --- | --- |
+| `sha` | `str` com o identificador completo do commit. |
+| `message` | `str` com a mensagem, incluindo quebras de linha e espaços finais armazenados. |
+| `subject` | `str` com o primeiro parágrafo da mensagem resumido em uma linha. |
+| `author_name`, `author_email` | `str` com a identidade gravada do autor. |
+| `committer_name`, `committer_email` | `str` com a identidade gravada de quem registrou o commit. |
+| `authored_at`, `committed_at` | `str` ISO 8601 com segundos e o deslocamento gravado pelo Git, inclusive a representação `-00:00` para `-0000`. |
+| `parents` | `tuple[str, ...]` em ordem declarada. A tupla vazia identifica um commit raiz. |
+| `is_merge` | `bool` verdadeiro quando o objeto declara mais de um pai. |
+
+Os testes de integração usam repositórios temporários e são marcados como skip quando o Git CLI não está disponível. Os testes do núcleo continuam independentes do Git.
 
 ```mermaid
 classDiagram
@@ -63,9 +91,18 @@ classDiagram
         +resource
         +fields
     }
+    class ContextProvider {
+        <<interface>>
+        +resolve_context(repository)
+    }
+    class LocalGitProvider {
+        +iter_commit_objects(revision)
+    }
+    class CommitCollector
     class CollectionContext {
         +repository
         +revision
+        +limitations
     }
     class CollectionResult {
         +records
@@ -78,6 +115,9 @@ classDiagram
         +failure
         +limitations
     }
+    Provider <|-- ContextProvider
+    ContextProvider <|.. LocalGitProvider
+    Collector <|.. CommitCollector
     Miner --> Provider
     Miner --> Collector : registro
     Miner ..> CollectionRequest
@@ -92,30 +132,31 @@ classDiagram
 sequenceDiagram
     actor Consumer as Consumidor
     participant Miner
-    participant Provider as Provedor injetado
-    participant Collector as Coletor registrado
-    Consumer->>Miner: collect_many(solicitações)
-    Miner->>Miner: validar lote e localizar coletores
-    Miner->>Provider: resolve(repositório)
-    alt revisão resolvida ou indisponível
-        Provider-->>Miner: revisão ou None
-        loop solicitações em ordem
-            Miner->>Collector: collect(contexto, provedor)
-            Collector->>Provider: acessar capacidade da fonte
-            loop registros até o fim ou interrupção
-                Collector-->>Miner: registro normalizado
-                Miner->>Miner: projetar e guardar registro
-            end
-            Miner->>Miner: montar resultado e manifesto
-        end
-    else falha operacional na resolução
+    participant Provider as LocalGitProvider
+    participant Collector as CommitCollector
+    participant Git as Git CLI
+    Consumer->>Miner: collect(commits)
+    Miner->>Provider: resolve_context(identificador público)
+    Provider->>Git: rev-parse e detecção de shallow
+    alt revisão resolvida
+        Provider-->>Miner: contexto com SHA fixado
+        Miner->>Collector: collect(contexto, provedor)
+        Collector->>Provider: iter_commit_objects(SHA)
+        Provider->>Git: rev-list e cat-file em lote
+        Git-->>Provider: objetos com tamanho explícito
+        Provider-->>Collector: objetos de commit
+        Collector-->>Miner: registros normalizados
+        Miner->>Miner: projetar campos e montar manifesto
+    else HEAD não nascido
+        Provider-->>Miner: contexto sem revisão
+        Miner->>Collector: collect(contexto, provedor)
+        Collector-->>Miner: nenhum registro
+    else falha operacional de resolução
         Provider-->>Miner: OperationalError
-        Miner->>Miner: produzir um resultado failed por solicitação
     end
-    Miner-->>Consumer: tupla de resultados
-    Note over Consumer,Miner: Erros inesperados propagam e encerram a chamada
+    Miner-->>Consumer: resultado e manifesto
 ```
 
 ## Padrões e mecanismos
 
-`Miner` aplica o padrão estrutural GoF Facade. A arquitetura modular segue a ideia de portas e adaptadores. O registro por instância associa nomes a coletores, e a injeção de dependências compõe as extensões. `Protocol` e a iteração sobre `Iterable` são mecanismos de Python. Adaptadores concretos e estratégias de filtragem pertencem a etapas futuras.
+`Miner` aplica o padrão estrutural GoF Facade. A arquitetura modular segue a ideia de portas e adaptadores. O registro por instância associa nomes a coletores, e a injeção de dependências compõe as extensões. `Protocol` e a iteração sobre `Iterable` são mecanismos de Python. `LocalGitProvider` aplica o padrão estrutural GoF Adapter ao traduzir comandos e falhas do Git para os contratos da biblioteca. As estratégias de filtragem pertencem a etapas futuras.

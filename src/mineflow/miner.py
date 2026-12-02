@@ -3,11 +3,10 @@
 from collections.abc import Iterable, Mapping
 from datetime import datetime, timezone
 from types import MappingProxyType
-from typing import Literal
 from uuid import uuid4
 
 from ._version import __version__
-from .contracts import Collector, Provider
+from .contracts import Collector, ContextProvider, Provider
 from .errors import (
     ConfigurationError,
     InvalidRequestError,
@@ -99,16 +98,29 @@ class Miner:
             return ()
 
         started_at = datetime.now(timezone.utc)
-        revision = None
         failure = None
         try:
-            revision = self._provider.resolve(self._repository)
+            if isinstance(self._provider, ContextProvider):
+                context = self._provider.resolve_context(self._repository)
+                if not isinstance(context, CollectionContext):
+                    raise TypeError("Expected a CollectionContext.")
+            else:
+                revision = self._provider.resolve(self._repository)
+                context = CollectionContext(self._repository, revision)
         except OperationalError as error:
+            context = CollectionContext(self._repository, None)
             failure = CollectionFailure("resolve", type(error).__name__)
-        if revision is not None and not _is_public_identifier(revision):
+        if context.repository != self._repository:
+            raise TypeError("Context must preserve the public repository identifier.")
+        if not isinstance(context.limitations, tuple) or not all(
+            _is_public_identifier(code) for code in context.limitations
+        ):
+            raise TypeError(
+                "Context limitations must be a tuple of public identifiers."
+            )
+        if context.revision is not None and not _is_public_identifier(context.revision):
             raise TypeError("Expected a public revision identifier or None.")
 
-        context = CollectionContext(self._repository, revision)
         return tuple(
             self._run(request, collector, context, started_at, failure)
             for request, collector in plan
@@ -122,11 +134,13 @@ class Miner:
         started_at: datetime,
         failure: CollectionFailure | None,
     ) -> CollectionResult:
-        limitations: tuple[Literal["revision_unavailable"], ...] = (
-            ("revision_unavailable",)
-            if failure is None and context.revision is None
-            else ()
-        )
+        limitations = context.limitations
+        if (
+            failure is None
+            and context.revision is None
+            and "revision_unavailable" not in limitations
+        ):
+            limitations += ("revision_unavailable",)
         records: list[Mapping[str, object]] = []
         if failure is None:
             fields = request.fields
