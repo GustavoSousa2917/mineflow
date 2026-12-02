@@ -1,5 +1,11 @@
 # Histórico de mudanças
 
+## 1.0.0
+
+- Consolidação da API pública e da documentação de instalação, integração e limites.
+- Auditoria acadêmica com evidências rastreáveis, métricas reproduzíveis e roteiro de apresentação offline.
+- Validação do wheel e do sdist em ambientes limpos e verificação das seis demonstrações sintéticas.
+
 ## 0.4.0
 
 - Cinco aplicações consumidoras para commits, churn, issues, releases e rastreabilidade.

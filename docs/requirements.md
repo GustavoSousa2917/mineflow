@@ -13,8 +13,8 @@ P0 cobre a fundação, o núcleo e a primeira entrega funcional, conforme o esta
 | RF-05 | P1 | Implementado v0.2 | Coletar dados de GitHub com autenticação, paginação, retry limitado e indicação explícita de resultados parciais. |
 | RF-06 | P1 | Implementado v0.2 | Disponibilizar coletores GitHub para commits, issues, pull requests, releases, tags, branches e comentários de discussão e revisão. |
 | RF-07 | P2 | Implementado v0.3 | Coletar endpoints GET autorizados dentro do repositório GitHub configurado. |
-| RF-08 | P2 | Planejado | Ampliar as transformações sobre registros. |
-| RF-09 | P2 | Planejado v0.3+ | Permitir adaptadores adicionais, como GitLab e Bitbucket. |
+| RF-08 | P2 | Possibilidade futura | Ampliar as transformações sobre registros. |
+| RF-09 | P2 | Possibilidade futura | Permitir adaptadores adicionais, como GitLab e Bitbucket. |
 | RF-10 | P2 | Implementado v0.3 | Associar registros, preservar origem das evidências e consultar histórico local por primeiros pais. |
 | RF-11 | P3 | Implementado v0.4 | Demonstrar o uso da API por uma aplicação científica externa com dados sintéticos. |
 | RF-12 | P0 | Implementado no núcleo | Injetar provedores e registrar coletores por instância, coletar um recurso ou um lote e gerar um manifesto por solicitação. |
@@ -25,6 +25,7 @@ P0 cobre a fundação, o núcleo e a primeira entrega funcional, conforme o esta
 | RF-17 | P2 | Implementado v0.3 em coleta genérica | Consultar metadados do repositório e lista de contribuidores via rotas explicitamente autorizadas. |
 | RF-18 | P2 | Implementado v0.3 | Comparar instantes por intervalo e aplicar observações longitudinais definidas pelo consumidor. |
 | RF-19 | P3 | Implementado v0.4 | Demonstrar o reuso da MineFlow em cinco aplicações com CLI e exportação. |
+| RF-20 | P3 | Consolidado em 1.0.0 | Distribuir wheel e sdist, com roteiro offline e evidências acadêmicas verificáveis. |
 
 ## Requisitos não funcionais
 

@@ -1,12 +1,12 @@
 # Arquitetura
 
-O MVP 0.1.0 reúne o núcleo de coleta, o provedor Git local, a filtragem e o enriquecimento sob demanda. A exportação JSON e CSV atua sobre resultados já coletados. GitHub REST é suportado desde a versão 0.2.0. Outras fontes remotas fazem parte do [roadmap](roadmap.md).
+A MineFlow 1.0.0 organiza coleta, filtros, enriquecimento, resultados e publicação em módulos separados. Git local e GitHub REST atendem aos contratos de fonte. A exportação atua sobre resultados materializados.
 
 ## Responsabilidades
 
 | Componente | Responsabilidade |
 | --- | --- |
-| `Miner` | Valida solicitações, resolve uma revisão por chamada e coordena os coletores registrados na instância. |
+| `Miner` | Valida solicitações, resolve a revisão compartilhada do lote local ou a revisão de cada sessão remota e coordena os componentes registrados. |
 | `Provider` | Identifica a fonte e resolve uma referência pública de revisão, quando disponível. |
 | `RequestProvider` e `RequestSession` | Validam e isolam a configuração e a proveniência de cada solicitação remota. |
 | `GitHubProvider` | Adapta endpoints REST conhecidos usando um cliente HTTPS injetável. |
@@ -53,7 +53,7 @@ flowchart LR
 - Cada manifesto tem um `execution_id` UUID v4 distinto, inclusive em lotes com recursos repetidos. Registra a fonte, o repositório, a revisão repassada ao coletor, a versão da biblioteca, a solicitação normalizada, os horários UTC, a quantidade e o estado. O horário inicial é compartilhado pelo lote e inclui a resolução. O término é registrado por solicitação.
 - Um provedor que também satisfaz `ContextProvider` pode devolver `CollectionContext` com códigos públicos de limitação. O núcleo preserva o identificador público de repositório e inclui esses códigos no manifesto. Provedores existentes continuam usando `resolve(repository)`.
 - O manifesto reflete a revisão informada pelo provedor. Para garantir a leitura da revisão registrada, o coletor deve respeitar o contexto. Quando o provedor devolve `None` com sucesso, o manifesto inclui `revision_unavailable` em `limitations`. Quando a resolução falha, `failure.stage` registra `resolve` e a revisão fica ausente.
-- Os parâmetros efetivos são o recurso e a seleção de campos copiada para uma tupla. Valores aninhados são rejeitados. O núcleo usa apenas o nome e a revisão pública fornecidos pelo provedor. URLs com credenciais na autoridade, query ou fragmento são rejeitadas nos identificadores registrados, sem reproduzir o valor no erro. Tokens em caminhos ou identificadores opacos exigem cuidado do consumidor e das extensões. A configuração de autenticação deve permanecer no provedor.
+- O manifesto registra o recurso, campos, filtros, enriquecimentos e parâmetros públicos. A coleta genérica admite um mapa `query` com valores escalares, que é copiado e congelado. O núcleo usa apenas o nome e a revisão pública fornecidos pelo provedor. URLs com credenciais na autoridade, query ou fragmento são rejeitadas nos identificadores registrados, sem reproduzir o valor no erro. Tokens em caminhos ou identificadores opacos exigem cuidado do consumidor e das extensões. A configuração de autenticação deve permanecer no provedor.
 
 | Estado | Condição |
 | --- | --- |
@@ -62,11 +62,11 @@ flowchart LR
 | `PARTIAL` | Uma falha operacional interrompeu a coleta após registros aceitos ou deixou algum enriquecimento indisponível. |
 | `FAILED` | A resolução da revisão falhou ou o coletor foi interrompido antes de aceitar registros. |
 
-Configuração inválida gera `ConfigurationError`. Solicitações inválidas geram `InvalidRequestError` antes do acesso à fonte. Provedores e coletores devem traduzir falhas operacionais esperadas em `OperationalError`. A fachada registra somente a etapa e a classe dessa exceção, sem mensagem ou causa. Uma falha operacional de resolução afeta todo o lote. Uma falha operacional de coleta afeta sua solicitação, preserva os registros aceitos e permite continuar com as demais. Exceções fora de `OperationalError`, violações de contrato e interrupções de processo propagam e encerram a chamada, sem retornar o lote.
+Configuração inválida gera `ConfigurationError`. Solicitações inválidas geram `InvalidRequestError` antes do acesso à fonte. Provedores e coletores devem traduzir falhas operacionais esperadas em `OperationalError`. A fachada registra somente a etapa e a classe dessa exceção, sem mensagem ou causa. Uma falha operacional de resolução afeta todo o lote quando a revisão é compartilhada e apenas a solicitação quando a fonte usa sessões. Uma falha operacional de coleta afeta sua solicitação, preserva os registros aceitos e permite continuar com as demais. Exceções fora de `OperationalError`, violações de contrato e interrupções de processo propagam e encerram a chamada, sem retornar o lote.
 
 ## Git local e coleta de commits
 
-`LocalGitProvider(path, *, ref="HEAD", timeout=30.0)` aceita caminhos absolutos e relativos à criação do objeto. Informe a raiz de um repositório comum, bare ou worktree. Forneça separadamente a `Miner` um identificador público para o manifesto. O adaptador usa o Git CLI no `PATH`, com Git 2.45+ como ambiente de referência. Cada comando tem seu próprio timeout em segundos. O exemplo executável é `python examples/local_commits.py CAMINHO --ref HEAD`.
+`LocalGitProvider(path, *, ref="HEAD", timeout=30.0)` aceita caminhos absolutos e relativos à criação do objeto. Informe a raiz de um repositório comum, bare ou worktree. Forneça separadamente a `Miner` um identificador público para o manifesto. O adaptador usa o Git CLI no `PATH`. A matriz de verificação desta entrega inclui Git 2.43.0 e 2.56.0. Cada comando tem seu próprio timeout em segundos. O exemplo executável é `python examples/local_commits.py CAMINHO --ref HEAD`.
 
 HEAD, branches, tags e hashes (inclusive abreviaturas não ambíguas) são resolvidos para um identificador completo de commit, independentemente do tamanho do hash. Referências inexistentes, que começam por hífen ou apontam para objetos que não são commits geram `FAILED` na resolução. Para `HEAD` simbólico não nascido em um repositório sem refs, a coleta devolve `EMPTY`, revisão ausente e `revision_unavailable`. Uma referência explícita inexistente continua sendo falha mesmo em um repositório vazio. Se HEAD aponta para uma referência presente, mas inválida, a resolução sinaliza falha de repositório.
 
@@ -230,23 +230,38 @@ sequenceDiagram
     participant Session as Sessão GitHub
     participant Client as Cliente HTTPS
     participant API as GitHub REST
-    Miner->>Session: validar lote e preparar sessões sem I/O
-    opt commits
-        Session->>Client: resolver SHA
+    participant Provider as GitHubProvider
+    participant Collector as GitHubCollector
+    Miner->>Provider: for_request(repositório, solicitação) sem I/O
+    Provider-->>Miner: sessão vinculada
+    opt histórico de commits
+        Miner->>Session: resolve_context(repositório)
+        Session->>Client: buscar SHA inicial
         Client->>API: GET
     end
+    Miner->>Collector: collect(contexto, sessão)
     loop páginas autorizadas
+        Collector->>Session: ler páginas
         Session->>Client: GET com orçamento
         Client->>API: GET com TLS
-        API-->>Session: JSON e continuação via cliente
-        Session-->>Miner: registros normalizados pelo coletor
+        API-->>Client: JSON e link de continuação
+        Client-->>Session: resposta validada
+        Session-->>Collector: registros da fonte
+        Collector-->>Miner: registros normalizados ou originais para raw
     end
+    Miner->>Session: source_metadata()
     Session-->>Miner: metadados da fonte
 ```
 
 ## Padrões e mecanismos
 
-`Miner` aplica o padrão estrutural GoF Facade. A arquitetura modular segue a ideia de portas e adaptadores. O registro por instância associa nomes a coletores, e a injeção de dependências compõe as extensões. `Protocol` e a iteração sobre `Iterable` são mecanismos de Python. `LocalGitProvider` aplica o padrão estrutural GoF Adapter ao traduzir comandos e falhas do Git para os contratos da biblioteca. `GitHubProvider` traduz recursos REST para os mesmos contratos. A seleção de `JSONExporter`, `CSVExporter` ou de uma extensão pelo contrato comum demonstra o padrão GoF Strategy. A escolha entre expressão declarativa e predicado injetado usa composição.
+| Padrão GoF | Classes e operações | Efeito no reuso |
+| --- | --- | --- |
+| Facade | `Miner.collect` e `Miner.collect_many` | As aplicações trabalham com o mesmo fluxo de validação, coleta, filtragem, enriquecimento e proveniência. |
+| Adapter | `LocalGitProvider.resolve_context` e `iter_commit_objects`; `GitHubProvider.for_request` e a sessão vinculada | Git CLI e GitHub REST são acessados com os mesmos contratos de coleta. Cada integração preserva suas políticas de revisão. |
+| Strategy | `CollectionResult.export`, `JSONExporter.write`, `CSVExporter.write` e `Exporter.write` | A serialização é substituível sem mudar a coleta ou a política de publicação. |
+
+Portas e adaptadores são uma organização arquitetural. Registro por instância, composição, injeção de dependências e configuração são mecanismos de montagem e variabilidade. `Miner.from_git` e `Miner.from_github` são métodos de conveniência para montagem dos componentes. `Protocol` e iteração sobre `Iterable` são mecanismos de Python.
 
 ## Mineração avançada
 
@@ -269,4 +284,13 @@ flowchart TD
 
 ## Aplicações consumidoras
 
-A versão 0.4.0 acrescenta consumidores em `applications/`, fora de `src/mineflow`. A configuração e as regras de métricas, análise estática e revisão humana permanecem nas aplicações. A biblioteca mantém seus contratos independentes. Consulte a [matriz de reuso](reuse-demonstration.md).
+As aplicações consumidoras ficam em `applications/`, fora de `src/mineflow`. A configuração e as regras de métricas, análise estática e revisão humana permanecem nas aplicações. A biblioteca mantém seus contratos independentes. Consulte a [matriz de reuso](reuse-demonstration.md).
+
+
+| Módulos | Dependências relevantes |
+| --- | --- |
+| `miner.py`, `contracts.py`, `models.py`, `filters.py`, `enrichment.py` | Fluxo genérico, protocolos e dados. Os atalhos em `Miner` montam os componentes oficiais sob demanda. |
+| `providers/`, `collectors/`, `enrichers/`, `http/` | Tradução do Git CLI e de GitHub REST, além de operações concretas de leitura. |
+| `evidence.py`, `history.py` | Composição sobre resultados e consulta de histórico com o adaptador Git local. |
+| `exporters/` | Serialização e publicação de resultados. |
+| `applications/` | Consumidores da API pública. A biblioteca pode ser instalada e usada de forma independente. |
