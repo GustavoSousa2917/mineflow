@@ -21,6 +21,7 @@ P0 cobre a fundação, o núcleo e a primeira entrega funcional, conforme o esta
 | RF-13 | P0 | Implementado no núcleo | Projetar campos de primeiro nível e distinguir resultados completos, vazios, parciais e com falha. |
 | RF-14 | P0 | Implementado v0.1 | Filtrar registros com operadores genéricos, incluindo prefixo do assunto, e registrar as contagens de examinados, aceitos e descartados. |
 | RF-15 | P0 | Implementado v0.1 | Validar filtros declarativos compostos antes do acesso à fonte e aceitar predicados personalizados com limitação de reprodutibilidade explícita. |
+| RF-16 | P0 | Implementado v0.1 | Recuperar texto anterior e posterior dos blobs associados às mudanças selecionadas, com identificação de estados, limites e proveniência. |
 
 ## Requisitos não funcionais
 

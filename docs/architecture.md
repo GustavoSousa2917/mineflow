@@ -13,7 +13,7 @@ A versão 0.1.0 implementa a fachada, o núcleo de coleta e a coleta básica de 
 | `CommitCollector` | Normaliza objetos de commit em registros MineFlow. |
 | `Collector` | Obtém dados com uma capacidade apropriada do provedor e produz registros normalizados. |
 | `Enricher` | Acrescenta campos explicitamente solicitados aos registros que passaram pelo filtro. |
-| `CommitEnricher` | Produz patch ou arquivos modificados a partir de objetos Git fixados. |
+| `CommitEnricher` | Produz patch, arquivos modificados e conteúdo histórico a partir de objetos Git fixados. |
 | Motor de filtros | Valida expressões declarativas e avalia predicados sobre registros de qualquer coletor. |
 | `CollectionRequest` e `CollectionContext` | Representam o recurso, os campos e o filtro selecionados pelo usuário, e o repositório e revisão entregues ao coletor. |
 | `CollectionResult` e `ExecutionManifest` | Expõem os registros aceitos e os dados que descrevem a execução. |
@@ -28,7 +28,7 @@ flowchart LR
     Commits[CommitCollector] -. satisfaz .-> Contracts
     Commits -->|capacidade de ler objetos| LocalGit
     Enrich[CommitEnricher] -. satisfaz .-> Contracts
-    Enrich -->|comparação entre objetos| LocalGit
+    Enrich -->|comparação e leitura limitada de blobs| LocalGit
     LocalGit --> CLI[Git CLI]
     Miner --> Filters[Motor de filtros]
     Miner --> Result[Resultado e manifesto]
@@ -113,6 +113,7 @@ classDiagram
     }
     class LocalGitProvider {
         +iter_commit_objects(revision)
+        +commit_comparison(oid, base)
     }
     class CommitCollector
     class CollectionContext {
@@ -176,7 +177,11 @@ sequenceDiagram
             Miner->>Enricher: enriquecer registro
             Enricher->>Provider: preparar e ler a comparação fixada
             Provider->>Git: diff-tree em área isolada
-            Enricher-->>Miner: valores e proveniência
+            opt conteúdo histórico solicitado
+                Enricher->>Provider: ler IDs do lado solicitado
+                Provider->>Git: cat-file verifica tipo, tamanho e lê blob
+            end
+            Enricher-->>Miner: valores completos ou parciais e proveniência
         end
         Miner->>Miner: projetar campos
         Miner->>Miner: montar manifesto com as contagens
@@ -189,6 +194,8 @@ sequenceDiagram
     end
     Miner-->>Consumer: resultado e manifesto
 ```
+
+A recuperação de conteúdo reutiliza os IDs da comparação e mantém as falhas individuais no valor e na proveniência. [Conteúdo histórico](source-snapshots.md)
 
 ## Padrões e mecanismos
 

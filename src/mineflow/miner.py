@@ -209,9 +209,7 @@ class Miner:
                             enrichers, projected, context, self._provider, len(records)
                         )
                         attempts.extend(current)
-                        enriched += all(
-                            attempt.unavailable is None for attempt in current
-                        )
+                        enriched += all(attempt.complete for attempt in current)
                         if fields is not None:
                             projected = {
                                 field: projected[field]
@@ -220,9 +218,7 @@ class Miner:
                             }
                     records.append(MappingProxyType(projected))
 
-        if failure is None and any(
-            attempt.unavailable is not None for attempt in attempts
-        ):
+        if failure is None and any(not attempt.complete for attempt in attempts):
             failure = CollectionFailure("enrich", "EnrichmentUnavailable")
         if failure is not None:
             status = CollectionStatus.PARTIAL if records else CollectionStatus.FAILED

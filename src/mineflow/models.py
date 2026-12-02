@@ -80,6 +80,8 @@ class Enrichment:
     reference: str | None = None
     base: str | None = None
     unavailable: str | None = None
+    incomplete: str | None = None
+    metadata: Mapping[str, object] | None = None
 
 
 @dataclass(frozen=True)
@@ -92,6 +94,12 @@ class EnrichmentAttempt:
     reference: str | None
     base: str | None
     unavailable: str | None
+    incomplete: str | None = None
+    metadata: Mapping[str, object] | None = None
+
+    @property
+    def complete(self) -> bool:
+        return self.unavailable is None and self.incomplete is None
 
 
 @dataclass(frozen=True)
@@ -119,11 +127,19 @@ class ExecutionManifest:
 
     @property
     def completed_enrichments(self) -> int:
-        return sum(attempt.unavailable is None for attempt in self.enrichment_attempts)
+        return sum(attempt.complete for attempt in self.enrichment_attempts)
 
     @property
     def unavailable_enrichments(self) -> int:
-        return len(self.enrichment_attempts) - self.completed_enrichments
+        return sum(
+            attempt.unavailable is not None for attempt in self.enrichment_attempts
+        )
+
+    @property
+    def partial_enrichments(self) -> int:
+        return sum(
+            attempt.incomplete is not None for attempt in self.enrichment_attempts
+        )
 
     @property
     def accepted_count(self) -> int:

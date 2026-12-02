@@ -10,7 +10,7 @@ A proposta é coletar, filtrar, normalizar, relacionar, transformar e exportar r
 
 A versão **0.1.0** disponibiliza o núcleo de coleta para Python 3.10 ou superior e a coleta básica de commits de repositórios Git locais. A fachada `Miner` recebe provedores e coletores fornecidos pelo consumidor. O núcleo coleta um recurso ou um lote, filtra, enriquece os registros aceitos sob demanda e projeta campos e devolve registros acompanhados de manifestos, inclusive quando a coleta termina vazia, parcial ou com falha.
 
-GitHub, recuperação de código-fonte anterior e posterior, e exportação permanecem no [roadmap](docs/roadmap.md).
+GitHub e exportação permanecem no [roadmap](docs/roadmap.md).
 
 ## Instalação e verificação
 
@@ -58,13 +58,21 @@ O caminho é fornecido ao provedor, e o identificador público fornecido a `Mine
 
 ## Enriquecimento sob demanda
 
-O provedor local oferece patch textual e arquivos modificados com o enriquecedor `CommitEnricher`. Registre seus nomes em `Miner` e solicite-os explicitamente em `CollectionRequest.include`. A projeção em `fields` determina o que aparecerá no resultado. A documentação descreve as bases de comparação, os limites e os casos de indisponibilidade.
+O provedor local oferece patch textual, arquivos modificados e conteúdo histórico anterior e posterior com o enriquecedor `CommitEnricher`. Registre seus nomes em `Miner` e solicite-os explicitamente em `CollectionRequest.include`. A projeção em `fields` determina o que aparecerá no resultado. A documentação descreve as bases de comparação, os limites e os casos de indisponibilidade.
 
 ```bash
 .venv/bin/python examples/enrich_commits.py /caminho/do/repositorio --ref HEAD --prefix refactor:
 ```
 
 Consulte o [guia de enriquecimento](docs/enrichment.md) para a composição completa e a política de segurança.
+
+Para resumir conteúdo histórico sem exibir o texto:
+
+```bash
+.venv/bin/python examples/source_snapshots.py /caminho/do/repositorio --ref HEAD --prefix refactor: --extension .py
+```
+
+- [Conteúdo histórico, seleção e limites](docs/source-snapshots.md)
 
 ## Coleta com extensões próprias
 
@@ -115,4 +123,5 @@ A pesquisa **Quando os padrões de projeto são introduzidos? Um Estudo de Refat
 - [Decisão arquitetural inicial](docs/decisions/0001-architecture.md)
 - [Decisão sobre o Git CLI](docs/decisions/0002-local-git-cli.md)
 - [Decisão sobre enriquecimento sob demanda](docs/decisions/0003-on-demand-enrichment.md)
+- [Decisão sobre leitura de blobs históricos](docs/decisions/0004-historical-blobs.md)
 - [Licença MIT](LICENSE)

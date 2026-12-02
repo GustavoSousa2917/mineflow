@@ -1,13 +1,15 @@
 """Read-only access to local repositories through the Git CLI."""
 
+import hashlib
 import math
 import os
 import re
 import selectors
 import shutil
 import subprocess
-from collections.abc import Callable, Iterator
+from collections.abc import Iterator
 from contextlib import contextmanager
+from dataclasses import dataclass
 from io import BytesIO
 from pathlib import Path
 from tempfile import TemporaryDirectory
@@ -19,6 +21,7 @@ from ..models import CollectionContext
 _OBJECT_ID = re.compile(rb"[0-9a-f]+")
 _OBJECT_DIRECTORY_STDOUT_BYTES = 65536
 _BASE_PROBE_STDOUT_BYTES = 1
+_OBJECT_INFO_STDOUT_BYTES = 128
 
 
 class GitUnavailableError(OperationalError):
@@ -43,6 +46,10 @@ class GitHistoryError(OperationalError):
 
 class GitDiffError(OperationalError):
     """Git could not compare the requested objects."""
+
+
+class GitObjectError(OperationalError):
+    """An object could not be read or its output was inconsistent."""
 
 
 class GitOutputLimitError(OperationalError):
@@ -72,6 +79,90 @@ def _bounded_output(process: subprocess.Popen, limit: int, timeout: float) -> by
     return bytes(output)
 
 
+@dataclass(frozen=True)
+class _CommitComparison:
+    provider: "LocalGitProvider"
+    git_dir: Path
+    object_directory: str
+    oid: str
+    base: str | None
+    timeout: float
+
+    def __call__(self, patch: bool, max_output: int) -> bytes:
+        return self.provider._comparison_output(
+            self.git_dir,
+            self.object_directory,
+            self.oid,
+            self.base,
+            patch,
+            max_output,
+            self.timeout,
+        )
+
+    def raw(self, max_output: int) -> bytes:
+        return self.provider._comparison_output(
+            self.git_dir,
+            self.object_directory,
+            self.oid,
+            self.base,
+            False,
+            max_output,
+            self.timeout,
+            stats=False,
+        )
+
+    def object_info(self, oid: str, max_output: int) -> tuple[str, int] | None:
+        _validate_pair(self.oid, oid)
+        encoded = oid.encode("ascii")
+        response = self._cat(
+            ["--batch-check"],
+            min(max_output, _OBJECT_INFO_STDOUT_BYTES),
+            data=encoded + b"\n",
+        )
+        if response == encoded + b" missing\n":
+            return None
+        fields = response.removesuffix(b"\n").split(b" ")
+        if (
+            not response.endswith(b"\n")
+            or len(fields) != 3
+            or fields[0] != encoded
+            or fields[1] not in (b"blob", b"tree", b"commit", b"tag")
+            or not fields[2].isdigit()
+        ):
+            raise GitObjectError("Invalid object metadata response.")
+        return fields[1].decode("ascii"), int(fields[2])
+
+    def blob(self, oid: str, size: int) -> bytes:
+        _validate_pair(self.oid, oid)
+        try:
+            data = self._cat(["blob", oid], size)
+        except GitOutputLimitError:
+            # The declared size was already checked against the configured limits.
+            raise GitObjectError("Object exceeds its declared size.") from None
+        if len(data) != size:
+            raise GitObjectError("Object size does not match its metadata.")
+        algorithm = "sha256" if len(oid) == 64 else "sha1"
+        digest = hashlib.new(
+            algorithm, f"blob {size}\0".encode("ascii"), usedforsecurity=False
+        )
+        digest.update(data)
+        if digest.hexdigest() != oid:
+            raise GitObjectError("Object contents do not match the requested ID.")
+        return data
+
+    def _cat(self, args: list[str], limit: int, *, data: bytes | None = None) -> bytes:
+        output = self.provider._git(
+            [f"--git-dir={self.git_dir}", "cat-file", *args],
+            error=GitObjectError("Git could not read the object."),
+            data=data,
+            max_output=limit,
+            timeout=self.timeout,
+            object_directory=self.object_directory,
+        )
+        assert output is not None
+        return output
+
+
 class LocalGitProvider:
     """Read a local repository, using a timeout in seconds for each Git command."""
 
@@ -99,6 +190,8 @@ class LocalGitProvider:
         timeout: float | None = None,
         object_directory: str | None = None,
     ) -> bytes | None:
+        if max_output is not None and data is not None and len(data) > 512:
+            raise ValueError("Bounded Git commands accept only short input.")
         timeout = self._timeout if timeout is None else timeout
         executable = shutil.which("git")
         if executable is None:
@@ -133,6 +226,11 @@ class LocalGitProvider:
                     if max_output is None:
                         stdout, _ = process.communicate(data, timeout=timeout)
                     else:
+                        if data is not None:
+                            # One short request fits in the empty pipe before stdout is read.
+                            assert process.stdin is not None
+                            process.stdin.write(data)
+                            process.stdin.close()
                         stdout = _bounded_output(process, max_output, timeout)
                 finally:
                     if process.poll() is None:
@@ -277,7 +375,7 @@ class LocalGitProvider:
     @contextmanager
     def commit_comparison(
         self, oid: str, base: str | None, /, *, timeout: float
-    ) -> Iterator[Callable[[bool, int], bytes]]:
+    ) -> Iterator[_CommitComparison]:
         """Open an isolated, object-only comparison shared by the requested outputs."""
         _validate_pair(oid, base)
         error = GitDiffError("Git could not prepare the comparison.")
@@ -311,12 +409,7 @@ class LocalGitProvider:
             except OSError:
                 raise error from None
 
-            def read(patch: bool, max_output: int) -> bytes:
-                return self._comparison_output(
-                    git_dir, object_directory, oid, base, patch, max_output, timeout
-                )
-
-            yield read
+            yield _CommitComparison(self, git_dir, object_directory, oid, base, timeout)
 
     def _comparison_output(
         self,
@@ -327,6 +420,8 @@ class LocalGitProvider:
         patch: bool,
         max_output: int,
         timeout: float,
+        *,
+        stats: bool = True,
     ) -> bytes:
         args = [
             f"--git-dir={git_dir}",
@@ -362,7 +457,9 @@ class LocalGitProvider:
                 ]
             )
         else:
-            args.extend(["--raw", "--numstat", "-z", "--no-abbrev"])
+            args.extend(["--raw", "-z", "--no-abbrev"])
+            if stats:
+                args.append("--numstat")
         if base is None:
             args.append("--root")
         else:

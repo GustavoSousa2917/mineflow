@@ -253,3 +253,29 @@ def test_provenance_rejects_string_subclasses_with_mutable_state():
     miner.register_enricher("inventory", "total", InvalidProvenance())
     with pytest.raises(TypeError, match="public provenance"):
         miner.collect(CollectionRequest("inventory", include=["total"]))
+
+
+def test_partial_enrichment_keeps_value_and_snapshots_manifest_metadata():
+    metadata = {"items": [{"state": "public"}]}
+
+    class Partial:
+        def enrich(self, context, provider, record, include, /):
+            return {
+                "total": Enrichment(
+                    20, incomplete="some_items_missing", metadata=metadata
+                )
+            }
+
+    miner = make_miner()
+    miner.register_enricher("inventory", "total", Partial())
+    result = miner.collect(CollectionRequest("inventory", include=["total"]))
+    metadata["items"][0]["state"] = "changed"
+    metadata["items"].clear()
+    assert result.status is CollectionStatus.PARTIAL
+    assert [record["total"] for record in result.records] == [20, 20]
+    assert (
+        result.manifest.enrichment_attempts[0].metadata["items"][0]["state"] == "public"
+    )
+    assert result.manifest.record_count == result.manifest.accepted_count == 2
+    assert result.manifest.enriched_count == result.manifest.completed_enrichments == 0
+    assert result.manifest.partial_enrichments == 2

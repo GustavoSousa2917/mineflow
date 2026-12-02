@@ -2,7 +2,7 @@
 
 import math
 import re
-from collections.abc import Callable, Iterator, Mapping
+from collections.abc import Iterator, Mapping, Sequence
 from dataclasses import dataclass, replace
 
 from ..contracts import Provider
@@ -11,9 +11,12 @@ from ..models import CollectionContext, Enrichment
 from ..providers.local_git import (
     _BASE_PROBE_STDOUT_BYTES,
     _OBJECT_DIRECTORY_STDOUT_BYTES,
+    _OBJECT_INFO_STDOUT_BYTES,
     GitOutputLimitError,
     LocalGitProvider,
+    _CommitComparison,
 )
+from .snapshots import _SNAPSHOT_NAMES, _read_snapshots, _snapshot_policy
 
 _CHANGE_TYPES = {
     b"A": "added",
@@ -42,19 +45,31 @@ class _NonTextPatchError(OperationalError):
 
 @dataclass(frozen=True)
 class CommitEnricher:
-    """Provide the optional diff and changed_files fields for local Git commits."""
+    """Provide optional diffs, changed files and historical file contents."""
 
     max_diff_bytes: int = 1024 * 1024
     max_files: int = 1000
     max_output_bytes: int = 8 * 1024 * 1024
     timeout: float = 30.0
 
-    names = ("diff", "changed_files")
+    max_blob_bytes: int = 1024 * 1024
+    max_snapshot_files: int = 100
+    max_snapshot_bytes: int = 8 * 1024 * 1024
+    source_extensions: Sequence[str] = ()
+
+    names = ("diff", "changed_files", *_SNAPSHOT_NAMES)
 
     def __post_init__(self) -> None:
         if any(
             type(value) is not int or value <= 0
-            for value in (self.max_diff_bytes, self.max_files, self.max_output_bytes)
+            for value in (
+                self.max_diff_bytes,
+                self.max_files,
+                self.max_output_bytes,
+                self.max_blob_bytes,
+                self.max_snapshot_files,
+                self.max_snapshot_bytes,
+            )
         ):
             raise ConfigurationError("Git enrichment limits must be positive integers.")
         if (
@@ -65,6 +80,22 @@ class CommitEnricher:
             raise ConfigurationError(
                 "Git enrichment timeout must be positive and finite."
             )
+
+        if not isinstance(self.source_extensions, Sequence) or isinstance(
+            self.source_extensions, (str, bytes, bytearray)
+        ):
+            raise ConfigurationError(
+                "Source extensions must be a sequence of suffixes."
+            )
+        suffixes = tuple(self.source_extensions)
+        if any(
+            type(suffix) is not str or not re.fullmatch(r"\.[\w.+-]+", suffix)
+            for suffix in suffixes
+        ):
+            raise ConfigurationError(
+                "Each source extension must be a dot-prefixed suffix."
+            )
+        object.__setattr__(self, "source_extensions", tuple(dict.fromkeys(suffixes)))
 
     @property
     def limits(self) -> Mapping[str, int | float]:
@@ -77,6 +108,15 @@ class CommitEnricher:
             "base_probe_stdout_bytes": _BASE_PROBE_STDOUT_BYTES,
             "timeout_seconds": self.timeout,
             "rename_similarity_percent": 50,
+            "max_blob_bytes": self.max_blob_bytes,
+            "max_snapshot_files": self.max_snapshot_files,
+            "max_snapshot_bytes": self.max_snapshot_bytes,
+            "object_probe_stdout_bytes": min(
+                _OBJECT_INFO_STDOUT_BYTES, self.max_output_bytes
+            ),
+            "blob_stdout_bytes": min(
+                self.max_blob_bytes, self.max_snapshot_bytes, self.max_output_bytes
+            ),
         }
 
     def validate_registration(
@@ -84,7 +124,7 @@ class CommitEnricher:
     ) -> None:
         if resource != "commits" or any(name not in self.names for name in names):
             raise ConfigurationError(
-                "CommitEnricher supports diff and changed_files on commits."
+                "CommitEnricher supports only its declared fields on commits."
             )
         if not isinstance(provider, LocalGitProvider):
             raise ConfigurationError("CommitEnricher requires LocalGitProvider.")
@@ -117,58 +157,96 @@ class CommitEnricher:
         else:
             policy = "first_parent"
         details = Enrichment(reference=sha, base=base, policy=policy)
+        sides = tuple(name for name in _SNAPSHOT_NAMES if name in include)
+
+        def unavailable(names: tuple[str, ...], reason: str) -> dict[str, Enrichment]:
+            return {
+                name: replace(
+                    details,
+                    unavailable=reason,
+                    metadata=(
+                        _snapshot_policy(self.source_extensions)
+                        if name in sides
+                        else None
+                    ),
+                )
+                for name in names
+            }
+
         if base is not None and "shallow_history" in context.limitations:
             try:
                 available = provider.has_commit(base, timeout=self.timeout)
             except OperationalError as error:
-                return dict.fromkeys(
-                    include, replace(details, unavailable=type(error).__name__)
-                )
+                return unavailable(include, type(error).__name__)
             if not available:
-                return dict.fromkeys(
-                    include, replace(details, unavailable="shallow_base_unavailable")
-                )
+                return unavailable(include, "shallow_base_unavailable")
 
         try:
             with provider.commit_comparison(sha, base, timeout=self.timeout) as compare:
-                return {
-                    name: self._compare(compare, name, sha, details) for name in include
-                }
+                outcomes: dict[str, Enrichment] = {}
+                entries = None
+                if "diff" in include:
+                    outcomes["diff"] = self._patch(compare, details)
+                if "changed_files" in include:
+                    try:
+                        entries = self._load_changes(compare, stats=True)
+                    except OperationalError as error:
+                        outcomes.update(
+                            unavailable(("changed_files",), _change_reason(error))
+                        )
+                    else:
+                        outcomes["changed_files"] = replace(
+                            details, value=tuple(entry.metadata for entry in entries)
+                        )
+                if sides:
+                    try:
+                        if entries is None:
+                            entries = self._load_changes(compare, stats=False)
+                    except OperationalError as error:
+                        outcomes.update(unavailable(sides, _change_reason(error)))
+                    else:
+                        outcomes.update(
+                            _read_snapshots(self, compare, entries, sides, details)
+                        )
+                return outcomes
         except OperationalError as error:
-            return dict.fromkeys(
-                include, replace(details, unavailable=type(error).__name__)
-            )
+            return unavailable(include, type(error).__name__)
 
-    def _compare(
-        self,
-        compare: Callable[[bool, int], bytes],
-        name: str,
-        sha: str,
-        details: Enrichment,
-    ) -> Enrichment:
-        patch = name == "diff"
-        patch_limited = patch and self.max_diff_bytes <= self.max_output_bytes
-        output_limit = self.max_diff_bytes if patch_limited else self.max_output_bytes
+    def _patch(self, compare: _CommitComparison, details: Enrichment) -> Enrichment:
+        patch_limited = self.max_diff_bytes <= self.max_output_bytes
         try:
-            output = compare(patch, output_limit)
-            value = (
-                _patch_text(output)
-                if patch
-                else _changes(output, self.max_files, len(sha))
+            value = _patch_text(
+                compare(True, min(self.max_diff_bytes, self.max_output_bytes))
             )
         except GitOutputLimitError:
             return replace(
                 details, unavailable="diff_limit" if patch_limited else "output_limit"
             )
-        except _FileLimitError:
-            return replace(details, unavailable="file_limit")
         except _NonTextPatchError:
             return replace(details, unavailable="non_text_patch")
-        except _DiffDataError:
-            return replace(details, unavailable="invalid_change_data")
         except OperationalError as error:
             return replace(details, unavailable=type(error).__name__)
         return replace(details, value=value)
+
+    def _load_changes(
+        self, compare: _CommitComparison, *, stats: bool
+    ) -> tuple["_Change", ...]:
+        output = (
+            compare(False, self.max_output_bytes)
+            if stats
+            else compare.raw(self.max_output_bytes)
+        )
+        return _change_entries(output, self.max_files, len(compare.oid), stats=stats)
+
+
+def _change_reason(error: OperationalError) -> str:
+    if isinstance(error, GitOutputLimitError):
+        return "output_limit"
+    if isinstance(error, _FileLimitError):
+        return "file_limit"
+    if isinstance(error, _DiffDataError):
+        return "invalid_change_data"
+    return type(error).__name__
 
 
 def _patch_text(output: bytes) -> str:
@@ -191,11 +269,27 @@ def _fields(output: bytes) -> Iterator[bytes]:
         start = end + 1
 
 
+@dataclass(frozen=True)
+class _Change:
+    metadata: dict[str, object]
+    old_oid: str | None
+    new_oid: str | None
+
+
 def _changes(
     output: bytes, max_files: int, oid_size: int
 ) -> tuple[dict[str, object], ...]:
+    return tuple(
+        item.metadata
+        for item in _change_entries(output, max_files, oid_size, stats=True)
+    )
+
+
+def _change_entries(
+    output: bytes, max_files: int, oid_size: int, *, stats: bool
+) -> tuple[_Change, ...]:
     fields = _fields(output)
-    changes: dict[tuple[bytes, ...], dict[str, object]] = {}
+    changes: dict[tuple[bytes, ...], _Change] = {}
     header = next(fields, None)
     try:
         while header is not None and header.startswith(b":"):
@@ -222,7 +316,7 @@ def _changes(
             change_type = _CHANGE_TYPES[status]
             if status == b"M" and old_mode != new_mode and old_oid == new_oid:
                 change_type = "mode_changed"
-            changes[paths] = {
+            metadata = {
                 "old_path": old_path if status != b"A" else None,
                 "new_path": new_path if status != b"D" else None,
                 "change_type": change_type,
@@ -230,8 +324,21 @@ def _changes(
                 "old_mode": old_mode.decode("ascii") if status != b"A" else None,
                 "new_mode": new_mode.decode("ascii") if status != b"D" else None,
             }
+            if (status == b"A") != (old_oid == b"0" * oid_size) or (status == b"D") != (
+                new_oid == b"0" * oid_size
+            ):
+                raise _DiffDataError
+            changes[paths] = _Change(
+                metadata,
+                old_oid.decode("ascii") if status != b"A" else None,
+                new_oid.decode("ascii") if status != b"D" else None,
+            )
             header = next(fields, None)
 
+        if not stats:
+            if header is not None:
+                raise _DiffDataError
+            return tuple(changes.values())
         seen = set()
         while header is not None:
             numstat = header.split(b"\t", 2)
@@ -242,7 +349,7 @@ def _changes(
             if paths not in changes or paths in seen:
                 raise _DiffDataError
             seen.add(paths)
-            change = changes[paths]
+            change = changes[paths].metadata
             binary = added == deleted == b"-"
             if not binary and any(
                 not value.isdigit() or len(value) > 20 for value in (added, deleted)
