@@ -1,0 +1,37 @@
+# Requisitos
+
+P0 é necessário para a fundação ou para a primeira entrega funcional, conforme o estado indicado. P1 amplia o suporte a fontes e operações essenciais. P2 cobre extensão e análise de histórico. P3 cobre aplicações consumidoras e consolidação.
+
+## Requisitos funcionais
+
+| ID | Prioridade | Estado | Requisito |
+| --- | --- | --- | --- |
+| RF-01 | P0 | Fundação | Instalar e importar `mineflow` e consultar a versão do pacote. |
+| RF-02 | P0 | Planejado v0.1 | Coletar commits de Git local via `Miner` e filtrar por prefixo da mensagem. |
+| RF-03 | P0 | Planejado v0.1 | Incluir diferenças e arquivos modificados sob solicitação. |
+| RF-04 | P0 | Planejado v0.1 | Exportar registros em JSON e CSV e gerar manifesto de execução com escopo, parâmetros, revisões e status. |
+| RF-05 | P1 | Planejado v0.2 | Coletar dados de GitHub com autenticação, paginação, retry limitado e indicação explícita de resultados parciais. |
+| RF-06 | P1 | Planejado v0.2 | Disponibilizar coletores para commits, issues, pull requests, repositórios, contribuidores, branches, tags e releases. |
+| RF-07 | P2 | Planejado v0.3 | Registrar coletores personalizados e coletar endpoints autorizados pelo provedor. |
+| RF-08 | P2 | Planejado v0.3 | Combinar filtros declarativos e personalizados com AND, OR e NOT, selecionar campos, enriquecer e transformar registros. |
+| RF-09 | P2 | Planejado v0.3+ | Permitir adaptadores adicionais, como GitLab e Bitbucket. |
+| RF-10 | P2 | Planejado v0.4 | Relacionar registros e consultar revisões anteriores e posteriores. |
+| RF-11 | P3 | Planejado v0.5 | Demonstrar o uso da API por uma aplicação científica externa. |
+
+## Requisitos não funcionais
+
+| ID | Prioridade | Requisito |
+| --- | --- | --- |
+| RNF-01 | P0 | Pacote instalável com setuptools, layout `src` e Python ≥ 3.10, com CI em 3.10, 3.12 e 3.14. |
+| RNF-02 | P0 | Núcleo independente de detalhes dos provedores e de regras científicas. |
+| RNF-03 | P0 | Credenciais fornecidas em tempo de execução e excluídas de logs, exportações e manifestos. |
+| RNF-04 | P0 | Registrar parâmetros, versões e revisões suficientes para repetir a coleta quando a fonte permitir. |
+| RNF-05 | P1 | Processar registros incrementalmente quando isso reduzir o uso de memória e explicitar falhas que interrompam a coleta. |
+| RNF-06 | P1 | Preferir a biblioteca padrão e validar extensões por contratos documentados. |
+| RNF-07 | P3 | Documentar instalação, API pública e exemplos para distribuição estável. |
+
+## Escopo da aplicação científica
+
+A aplicação consumidora investigará quais eventos marcam a introdução de padrões GoF durante refatorações (RQ1), por quanto tempo as mudanças são válidas (RQ2) e quais motivos documentados explicam a introdução (RQ3). Ela utilizará commits candidatos com prefixo `refactor:`, diferenças, versões anterior e posterior do código, arquivos modificados, pull requests, referências a issues, issues abertas até dois meses antes da alteração e alterações posteriores.
+
+O prefixo identifica candidatos. A confirmação de um padrão e a atribuição de motivação exigem evidências próprias. Uma alteração posterior em um arquivo exige análise da continuidade do padrão para classificar uma eventual remoção.

@@ -1,0 +1,26 @@
+# Python
+__pycache__/
+*.py[cod]
+.venv/
+venv/
+.pytest_cache/
+.ruff_cache/
+.mypy_cache/
+.coverage
+.coverage.*
+htmlcov/
+
+# Distribuição
+build/
+dist/
+*.egg-info/
+
+# Configuração local
+.env
+.env.*
+!.env.example
+
+# Artefatos de mineração
+/results/
+/results.json
+/results.csv
