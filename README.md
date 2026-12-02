@@ -8,9 +8,7 @@ A proposta é coletar, filtrar, normalizar, relacionar, transformar e exportar r
 
 ## Estado atual
 
-A versão **0.1.0** disponibiliza o núcleo de coleta para Python 3.10 ou superior e a coleta básica de commits de repositórios Git locais. A fachada `Miner` recebe provedores e coletores fornecidos pelo consumidor. O núcleo coleta um recurso ou um lote, filtra, enriquece os registros aceitos sob demanda e projeta campos e devolve registros acompanhados de manifestos, inclusive quando a coleta termina vazia, parcial ou com falha.
-
-O MVP local está consolidado. GitHub e outras fontes remotas permanecem no [roadmap](docs/roadmap.md).
+A versão **0.2.0** mantém o MVP local e acrescenta a integração GitHub via REST. A fachada `Miner` compõe provedores e coletores, filtra registros, aplica enriquecimentos sob demanda, projeta campos e devolve resultados e manifestos exportáveis em JSON e CSV.
 
 ## Instalação e verificação
 
@@ -108,21 +106,15 @@ mkdir -p results
 
 - [API, esquema e política de planilhas](docs/exporting.md)
 
-## Visão da API futura
+## GitHub REST
 
-O exemplo abaixo descreve o uso pretendido após a integração com GitHub.
-
-```python
-from mineflow import Miner
-
-miner = Miner(repository="angular/angular", source="github")
-result = miner.collect(
-    "commits",
-    filters={"op": "startswith", "field": "subject", "value": "refactor:"},
-    include=["diff", "changed_files"],
-)
-result.export("results.json")
+```bash
+mkdir -p results
+.venv/bin/python examples/github_collect.py owner/repo issues --state all --output results/github-issues.json
+.venv/bin/python examples/github_collect.py demo/repo commits --offline-demo --files
 ```
+
+Defina `GITHUB_TOKEN` no ambiente quando precisar de autenticação. O modo offline usa dados sintéticos e ignora o token. Consulte o [guia GitHub](docs/github.md) para os recursos, parâmetros, permissões e limites de consistência.
 
 A pesquisa **Quando os padrões de projeto são introduzidos? Um Estudo de Refatorações em Projetos Open Source** será conduzida por uma aplicação consumidora independente. As regras de evidência e de interpretação científica pertencem a essa aplicação.
 
@@ -138,4 +130,5 @@ A pesquisa **Quando os padrões de projeto são introduzidos? Um Estudo de Refat
 - [Decisão sobre enriquecimento sob demanda](docs/decisions/0003-on-demand-enrichment.md)
 - [Decisão sobre leitura de blobs históricos](docs/decisions/0004-historical-blobs.md)
 - [Decisão sobre exportação e publicação](docs/decisions/0005-export-publication.md)
+- [Decisão sobre a integração GitHub](docs/decisions/0006-github-rest.md)
 - [Licença MIT](LICENSE)

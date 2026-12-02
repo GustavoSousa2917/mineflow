@@ -1,5 +1,13 @@
 # Histórico de mudanças
 
+## 0.2.0
+
+- Cliente JSON HTTPS somente leitura, com origem fixa, transporte injetável, limites e retries.
+- Integração GitHub REST versionada com nove recursos de coleta e distinção entre discussões de issues, discussões de PRs e comentários de revisão.
+- Sessões com parâmetros validados, SHA fixado para commits, proveniência de páginas e falhas explícitas.
+- Enriquecimento por arquivos modificados e fragmentos de patch marcados quanto à disponibilidade e às limitações de completude.
+- Exportação local preservada, com metadados opcionais da fonte remota.
+
 ## 0.1.0
 
 Primeiro MVP local da MineFlow, preparado para distribuição por wheel e sdist.

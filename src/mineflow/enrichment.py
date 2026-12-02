@@ -167,7 +167,11 @@ def _enrich(
 def _freeze_metadata(value: object, depth: int) -> object:
     if depth > 5:
         raise TypeError("Enrichment metadata is too deeply nested.")
-    if value is None or type(value) in (int, bool):
+    if (
+        value is None
+        or type(value) in (int, bool)
+        or (type(value) is float and math.isfinite(value))
+    ):
         return value
     if type(value) is str and _is_public_identifier(value):
         return value

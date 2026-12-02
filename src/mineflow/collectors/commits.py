@@ -65,16 +65,10 @@ def _normalize(sha: str, obj: bytes) -> Mapping[str, object]:
             "Commit metadata or message could not be decoded."
         ) from None
 
-    # Only LF breaks a Git message line.
-    subject_lines = []
-    for line in message.strip("\n \t\r").split("\n"):
-        if not line.strip():
-            break
-        subject_lines.append(line.rstrip())
     return {
         "sha": sha,
         "message": message,
-        "subject": " ".join(subject_lines),
+        "subject": _subject(message),
         "author_name": author_name,
         "author_email": author_email,
         "authored_at": authored_at,
@@ -84,6 +78,16 @@ def _normalize(sha: str, obj: bytes) -> Mapping[str, object]:
         "parents": parent_ids,
         "is_merge": len(parent_ids) > 1,
     }
+
+
+def _subject(message: str) -> str:
+    # Only LF breaks a Git message line.
+    subject_lines = []
+    for line in message.strip("\n \t\r").split("\n"):
+        if not line.strip():
+            break
+        subject_lines.append(line.rstrip())
+    return " ".join(subject_lines)
 
 
 class CommitCollector:

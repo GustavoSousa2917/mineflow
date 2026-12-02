@@ -3,7 +3,7 @@
 from collections.abc import Iterable, Mapping
 from typing import Protocol, TextIO, runtime_checkable
 
-from .models import CollectionContext, CollectionResult, Enrichment
+from .models import CollectionContext, CollectionRequest, CollectionResult, Enrichment
 
 
 class Provider(Protocol):
@@ -21,6 +21,22 @@ class Provider(Protocol):
 class ContextProvider(Provider, Protocol):
     def resolve_context(self, repository: str, /) -> CollectionContext:
         """Resolve a revision together with known source limitations."""
+        ...
+
+
+@runtime_checkable
+class RequestSession(ContextProvider, Protocol):
+    def source_metadata(self) -> Mapping[str, object]:
+        """Return public facts about this request's source operations."""
+        ...
+
+
+@runtime_checkable
+class RequestProvider(Provider, Protocol):
+    def for_request(
+        self, repository: str, request: CollectionRequest, /
+    ) -> RequestSession:
+        """Validate and bind a request without performing source I/O."""
         ...
 
 

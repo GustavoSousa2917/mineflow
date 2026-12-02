@@ -1,7 +1,15 @@
 """A generic and extensible library for mining software repositories."""
 
 from ._version import __version__
-from .contracts import Collector, ContextProvider, Enricher, Exporter, Provider
+from .contracts import (
+    Collector,
+    ContextProvider,
+    Enricher,
+    Exporter,
+    Provider,
+    RequestProvider,
+    RequestSession,
+)
 from .errors import (
     ConfigurationError,
     ExportConfigurationError,
@@ -58,6 +66,8 @@ __all__ = [
     "Miner",
     "OperationalError",
     "Provider",
+    "RequestProvider",
+    "RequestSession",
     "RecordFilter",
     "UnknownResourceError",
     "__version__",

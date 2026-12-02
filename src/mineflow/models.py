@@ -31,6 +31,7 @@ class CollectionRequest:
     fields: Sequence[str] | None = None
     filters: RecordFilter | None = None
     include: Sequence[str] = ()
+    parameters: Mapping[str, str | int | bool] | None = None
 
     def __post_init__(self) -> None:
         if not _is_public_identifier(self.resource):
@@ -51,6 +52,21 @@ class CollectionRequest:
         if len(set(names)) != len(names):
             raise InvalidRequestError("Duplicate enrichment names.")
         object.__setattr__(self, "include", names)
+        if self.parameters is not None:
+            if not isinstance(self.parameters, Mapping):
+                raise InvalidRequestError("Resource parameters must be a mapping.")
+            parameters = dict(self.parameters)
+            if any(
+                type(key) is not str
+                or not _is_public_identifier(key)
+                or type(value) not in (str, int, bool)
+                or (type(value) is str and not _is_public_identifier(value))
+                for key, value in parameters.items()
+            ):
+                raise InvalidRequestError("Expected public scalar resource parameters.")
+            object.__setattr__(
+                self, "parameters", MappingProxyType(parameters) if parameters else None
+            )
         if self.fields is None:
             return
         if not isinstance(self.fields, Sequence) or isinstance(
@@ -129,6 +145,7 @@ class ExecutionManifest:
         default_factory=lambda: MappingProxyType({})
     )
     enriched_count: int = 0
+    source_metadata: Mapping[str, object] | None = None
 
     @property
     def completed_enrichments(self) -> int:
