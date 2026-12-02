@@ -1,3 +1,38 @@
 """A generic and extensible library for mining software repositories."""
 
-__version__ = "0.1.0"
+from ._version import __version__
+from .contracts import Collector, Provider
+from .errors import (
+    ConfigurationError,
+    InvalidRequestError,
+    MineFlowError,
+    OperationalError,
+    UnknownResourceError,
+)
+from .miner import Miner
+from .models import (
+    CollectionContext,
+    CollectionFailure,
+    CollectionRequest,
+    CollectionResult,
+    CollectionStatus,
+    ExecutionManifest,
+)
+
+__all__ = [
+    "CollectionContext",
+    "CollectionFailure",
+    "CollectionRequest",
+    "CollectionResult",
+    "CollectionStatus",
+    "Collector",
+    "ConfigurationError",
+    "ExecutionManifest",
+    "InvalidRequestError",
+    "MineFlowError",
+    "Miner",
+    "OperationalError",
+    "Provider",
+    "UnknownResourceError",
+    "__version__",
+]

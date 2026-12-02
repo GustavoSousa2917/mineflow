@@ -2,7 +2,7 @@
 
 ## Estado
 
-Aceita para orientar a evolução da biblioteca. A fundação entrega o empacotamento e a verificação inicial.
+Aceita. A fundação e o núcleo estão implementados na versão 0.1.0.
 
 ## Contexto
 
@@ -11,10 +11,10 @@ A MineFlow precisa atender aplicações distintas e começar com Git local. Serv
 ## Decisão
 
 - Adotar layout `src`, setuptools e Python 3.10 ou superior. Derivar os metadados da versão de `mineflow.__version__`.
-- Usar `Miner` como fachada quando a coleta inicial estiver disponível. Definir contratos nas fronteiras entre operação de coleta, coletores, filtros e adaptadores, conforme surgirem casos concretos.
-- Compor funções e objetos injetados. Introduzir estratégias de filtragem, iteração incremental e um registro de coletores conforme o roadmap exigir.
+- Usar `Miner` como fachada. Definir contratos estruturais com `Protocol` para coletores e provedores. Deixar capacidades específicas a cargo de cada integração.
+- Injetar o provedor e os coletores. Usar um registro por instância, com nomes únicos, e consumir os registros por iteração. Adicionar estratégias de filtragem conforme o roadmap.
 - Iniciar com Git local. Manter autenticação e protocolos remotos nos adaptadores e regras científicas na aplicação consumidora.
-- Planejar manifestos e estado de conclusão junto à API de resultados para permitir interpretação e repetição das coletas.
+- Resolver a revisão uma vez por lote. Atribuir UUID próprio e estado explícito a cada manifesto. Usar `OperationalError` para representar falhas esperadas e preservar registros aceitos em resultados parciais. Propagar erros inesperados.
 
 ## Alternativas consideradas
 
@@ -22,4 +22,4 @@ Acoplar a fachada ao GitHub simplificaria um fluxo remoto inicial, mas colocaria
 
 ## Consequências
 
-O primeiro fluxo local servirá de base para validar os limites dos contratos antes da integração remota. Cada provedor deve traduzir suas capacidades e falhas, e os consumidores devem aplicar suas próprias regras de interpretação dos registros.
+O núcleo pode ser exercitado com extensões sintéticas. O primeiro fluxo Git local servirá de base para validar os limites dos contratos antes da integração remota. Cada provedor deve traduzir suas capacidades e falhas, e os consumidores devem aplicar suas próprias regras de interpretação dos registros.

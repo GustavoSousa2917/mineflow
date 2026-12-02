@@ -1,6 +1,6 @@
 # Requisitos
 
-P0 é necessário para a fundação ou para a primeira entrega funcional, conforme o estado indicado. P1 amplia o suporte a fontes e operações essenciais. P2 cobre extensão e análise de histórico. P3 cobre aplicações consumidoras e consolidação.
+P0 cobre a fundação, o núcleo e a primeira entrega funcional, conforme o estado indicado. P1 amplia o suporte a fontes e operações essenciais. P2 cobre extensão e análise de histórico. P3 cobre aplicações consumidoras e consolidação.
 
 ## Requisitos funcionais
 
@@ -9,14 +9,16 @@ P0 é necessário para a fundação ou para a primeira entrega funcional, confor
 | RF-01 | P0 | Fundação | Instalar e importar `mineflow` e consultar a versão do pacote. |
 | RF-02 | P0 | Planejado v0.1 | Coletar commits de Git local via `Miner` e filtrar por prefixo da mensagem. |
 | RF-03 | P0 | Planejado v0.1 | Incluir diferenças e arquivos modificados sob solicitação. |
-| RF-04 | P0 | Planejado v0.1 | Exportar registros em JSON e CSV e gerar manifesto de execução com escopo, parâmetros, revisões e status. |
+| RF-04 | P0 | Planejado v0.1 | Exportar registros em JSON e CSV e integrar o manifesto de execução à exportação. |
 | RF-05 | P1 | Planejado v0.2 | Coletar dados de GitHub com autenticação, paginação, retry limitado e indicação explícita de resultados parciais. |
 | RF-06 | P1 | Planejado v0.2 | Disponibilizar coletores para commits, issues, pull requests, repositórios, contribuidores, branches, tags e releases. |
-| RF-07 | P2 | Planejado v0.3 | Registrar coletores personalizados e coletar endpoints autorizados pelo provedor. |
-| RF-08 | P2 | Planejado v0.3 | Combinar filtros declarativos e personalizados com AND, OR e NOT, selecionar campos, enriquecer e transformar registros. |
+| RF-07 | P2 | Planejado v0.3 | Coletar endpoints autorizados pelo provedor. |
+| RF-08 | P2 | Planejado v0.3 | Combinar filtros declarativos e personalizados com AND, OR e NOT, enriquecer e transformar registros. |
 | RF-09 | P2 | Planejado v0.3+ | Permitir adaptadores adicionais, como GitLab e Bitbucket. |
 | RF-10 | P2 | Planejado v0.4 | Relacionar registros e consultar revisões anteriores e posteriores. |
 | RF-11 | P3 | Planejado v0.5 | Demonstrar o uso da API por uma aplicação científica externa. |
+| RF-12 | P0 | Implementado no núcleo | Injetar provedores e registrar coletores por instância, coletar um recurso ou um lote e gerar um manifesto por solicitação. |
+| RF-13 | P0 | Implementado no núcleo | Projetar campos de primeiro nível e distinguir resultados completos, vazios, parciais e com falha. |
 
 ## Requisitos não funcionais
 

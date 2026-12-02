@@ -1,95 +1,121 @@
 # Arquitetura
 
-A fundação contém a raiz do pacote e seu atributo de versão. As responsabilidades, os contratos e os diagramas abaixo descrevem a evolução planejada.
+A versão 0.1.0 implementa a fachada e o núcleo de coleta. Fontes reais, filtros, enriquecimento e exportação fazem parte do [roadmap](roadmap.md).
 
 ## Responsabilidades
 
-| Componente planejado | Responsabilidade |
+| Componente | Responsabilidade |
 | --- | --- |
-| `Miner` | Fachada pública. Resolve a fonte e o coletor, valida a solicitação e coordena a coleta. |
-| Coletor | Extrai registros de um tipo e os normaliza conforme o contrato desse tipo. |
-| Adaptador de fonte | Encapsula acesso ao Git local ou a um serviço remoto. Traduz erros da integração e fornece operações requeridas pelo coletor. |
-| Filtro | Avalia a inclusão de um registro. A composição de filtros preserva uma semântica explícita para AND, OR e NOT. |
-| Resultado | Expõe registros, manifesto e estado de conclusão. Encaminha a exportação ao serializador do formato escolhido. |
-| Aplicação consumidora | Interpreta os registros e aplica suas regras de domínio, inclusive critérios de evidência científica. |
-
-O núcleo depende dos contratos. Os adaptadores traduzem operações da fonte para esses contratos. A entrada pública poderá compor componentes padrão e receber componentes fornecidos pelo consumidor nos pontos de extensão.
+| `Miner` | Valida solicitações, resolve uma revisão por chamada e coordena os coletores registrados na instância. |
+| `Provider` | Identifica a fonte e resolve uma referência pública de revisão, quando disponível. |
+| `Collector` | Obtém dados com uma capacidade apropriada do provedor e produz registros normalizados. |
+| `CollectionRequest` e `CollectionContext` | Representam o recurso e os campos selecionados pelo usuário, e o repositório e revisão entregues ao coletor. |
+| `CollectionResult` e `ExecutionManifest` | Expõem os registros aceitos e os dados que descrevem a execução. |
+| Aplicação consumidora | Escolhe e injeta extensões e interpreta os registros de acordo com seu domínio. |
 
 ```mermaid
 flowchart LR
-    Consumer[Aplicação consumidora] --> Miner["API pública · Miner"]
-    Miner --> Core["Núcleo · operação de coleta"]
-    Core --> Contracts["Contratos · coletor, filtro e acesso à fonte"]
-    Collector[Coletor] -. implementa .-> Contracts
-    Adapter[Adaptador de fonte] -. implementa .-> Contracts
-    Adapter --> Git[Git local]
-    Adapter --> Remote[Serviço remoto]
-    Core --> Result[Resultado e manifesto]
-    Result --> Export[Exportação JSON ou CSV]
+    Consumer[Aplicação consumidora] --> Miner["Fachada · Miner"]
+    Miner --> Registry["Registro por instância"]
+    Miner --> Contracts["Contratos · Provider e Collector"]
+    Provider[Implementação de provedor] -. satisfaz .-> Contracts
+    Collector[Implementação de coletor] -. satisfaz .-> Contracts
+    Collector --> Provider
+    Miner --> Result[Resultado e manifesto]
 ```
 
-## Contratos planejados
+## Contratos e execução
 
-- `Miner.collect` recebe o tipo de registro, os filtros e os campos de enriquecimento. Deve rejeitar tipos, capacidades e opções incompatíveis com uma mensagem compreensível.
-- O coletor recebe o contexto da coleta e o adaptador de que precisa. Produz registros normalizados incrementalmente. Os campos e a identidade dos registros serão especificados por tipo.
-- O adaptador recebe uma referência de repositório e oferece as operações necessárias à capacidade em uso. Os detalhes de execução de Git, HTTP, autenticação e paginação ficam nos adaptadores correspondentes.
-- O filtro recebe um registro e retorna uma decisão booleana. Campos necessários à filtragem devem ser obtidos antes de aplicar o filtro. O enriquecimento opcional pode ser adiado até a seleção dos registros.
-- O resultado fornece acesso aos registros e ao manifesto. O manifesto declara escopo, parâmetros, versões, revisões resolvidas e estado. Uma interrupção deve ser sinalizada explicitamente antes que uma exportação seja tratada como completa. O ciclo de vida e a possibilidade de reiterar registros serão definidos quando a coleta for implementada.
+- `Provider` e `Collector` são protocolos estruturais de `typing.Protocol`. Implementações podem satisfazê-los sem herança. A fachada verifica os atributos essenciais em tempo de execução. O contrato do provedor expõe `name` e `resolve(repository)`. Operações de leitura específicas são definidas pela integração. O coletor pode verificar a capacidade de que precisa e deve usar a revisão do contexto quando a fonte permitir leitura por revisão.
+- `Collector.collect(context, provider)` retorna um iterável de mapeamentos com chaves de texto. O coletor sinaliza interrupções operacionais esperadas com `OperationalError`. A fachada consome os registros um a um. A versão atual materializa todos os resultados em memória para permitir consultas repetidas, o que limita o volume que cabe em uma chamada. O contrato iterável mantém aberta a possibilidade de uma API de streaming futura. Cada registro aceito tem uma cópia superficial de somente leitura. Valores internos conservam suas referências originais.
+- `Miner.collect(request)` aceita o nome exato do recurso ou uma `CollectionRequest`. `collect_many(requests)` valida o lote inteiro antes de acessar a fonte e devolve uma tupla na ordem recebida, com entradas repetidas preservadas. Um lote vazio devolve uma tupla vazia sem consultar a fonte. Colisões no registro geram `ConfigurationError`. Solicitações inválidas geram `InvalidRequestError`, com `UnknownResourceError` para recursos sem coletor. Todas derivam de `MineFlowError`.
+- `CollectionRequest.fields` seleciona chaves de primeiro nível. `None` preserva todos os campos. A seleção explícita preserva a ordem da primeira ocorrência de cada campo, omite campos ausentes e mantém valores presentes iguais a `None`. Uma lista vazia produz um mapeamento vazio por registro coletado, sem alterar a contagem.
+- Cada manifesto tem um `execution_id` UUID v4 distinto, inclusive em lotes com recursos repetidos. Registra a fonte, o repositório, a revisão repassada ao coletor, a versão da biblioteca, a solicitação normalizada, os horários UTC, a quantidade e o estado. O horário inicial é compartilhado pelo lote e inclui a resolução. O término é registrado por solicitação.
+- O manifesto reflete a revisão informada pelo provedor. Para garantir a leitura da revisão registrada, o coletor deve respeitar o contexto. Quando o provedor devolve `None` com sucesso, o manifesto inclui `revision_unavailable` em `limitations`. Quando a resolução falha, `failure.stage` registra `resolve` e a revisão fica ausente.
+- Os parâmetros efetivos são o recurso e a seleção de campos copiada para uma tupla. Valores aninhados são rejeitados. O núcleo usa apenas o nome e a revisão pública fornecidos pelo provedor. URLs com credenciais na autoridade, query ou fragmento são rejeitadas nos identificadores registrados, sem reproduzir o valor no erro. Tokens em caminhos ou identificadores opacos exigem cuidado do consumidor e das extensões. A configuração de autenticação deve permanecer no provedor.
+
+| Estado | Condição |
+| --- | --- |
+| `COMPLETE` | A coleta terminou e aceitou pelo menos um registro. |
+| `EMPTY` | A coleta terminou com sucesso e nenhum registro foi aceito. |
+| `PARTIAL` | A coleta foi interrompida após aceitar ao menos um registro. |
+| `FAILED` | A resolução da revisão falhou ou o coletor foi interrompido antes de aceitar registros. |
+
+Configuração inválida gera `ConfigurationError`. Solicitações inválidas geram `InvalidRequestError` antes do acesso à fonte. Provedores e coletores devem traduzir falhas operacionais esperadas em `OperationalError`. A fachada registra somente a etapa e a classe dessa exceção, sem mensagem ou causa. Uma falha operacional de resolução afeta todo o lote. Uma falha operacional de coleta afeta sua solicitação, preserva os registros aceitos e permite continuar com as demais. Exceções fora de `OperationalError`, violações de contrato e interrupções de processo propagam e encerram a chamada, sem retornar o lote.
 
 ```mermaid
 classDiagram
     class Miner {
-        +collect(kind, filters, include) MiningResult
+        +register_collector(resource, collector)
+        +collect(request) CollectionResult
+        +collect_many(requests) tuple
+    }
+    class Provider {
+        <<interface>>
+        +name
+        +resolve(repository)
     }
     class Collector {
         <<interface>>
-        +collect(context, source) Iterator
+        +collect(context, provider) Iterable
     }
-    class SourceAdapter {
-        <<interface>>
+    class CollectionRequest {
+        +resource
+        +fields
     }
-    class RecordFilter {
-        <<interface>>
-        +matches(record) bool
+    class CollectionContext {
+        +repository
+        +revision
     }
-    class MiningResult {
-        +export(path)
+    class CollectionResult {
+        +records
+        +status
+        +manifest
     }
-    class Manifest
-    Miner ..> Collector
-    Miner ..> RecordFilter
-    Miner ..> MiningResult
-    Collector ..> SourceAdapter
-    MiningResult *-- Manifest
+    class ExecutionManifest {
+        +execution_id
+        +revision
+        +failure
+        +limitations
+    }
+    Miner --> Provider
+    Miner --> Collector : registro
+    Miner ..> CollectionRequest
+    Miner ..> CollectionResult
+    Collector ..> CollectionContext
+    Collector ..> Provider
+    CollectionResult *-- ExecutionManifest
+    ExecutionManifest --> CollectionRequest
 ```
 
 ```mermaid
 sequenceDiagram
     actor Consumer as Consumidor
     participant Miner
-    participant Collector as Coletor de commits
-    participant Git as Adaptador Git local
-    participant Filter as Filtro
-    participant Result as Resultado
-    Consumer->>Miner: collect(commits, filters, include)
-    Miner->>Collector: solicitar registros
-    loop commits no escopo resolvido
-        Collector->>Git: obter dados básicos
-        Git-->>Collector: dados do commit
-        Collector-->>Miner: registro normalizado
-        Miner->>Filter: avaliar registro
-        Filter-->>Miner: decisão
-        opt registro selecionado com enriquecimento solicitado
-            Miner->>Collector: enriquecer registro
-            Collector->>Git: obter diferenças e arquivos
-            Git-->>Collector: dados adicionais
-            Collector-->>Miner: registro enriquecido
+    participant Provider as Provedor injetado
+    participant Collector as Coletor registrado
+    Consumer->>Miner: collect_many(solicitações)
+    Miner->>Miner: validar lote e localizar coletores
+    Miner->>Provider: resolve(repositório)
+    alt revisão resolvida ou indisponível
+        Provider-->>Miner: revisão ou None
+        loop solicitações em ordem
+            Miner->>Collector: collect(contexto, provedor)
+            Collector->>Provider: acessar capacidade da fonte
+            loop registros até o fim ou interrupção
+                Collector-->>Miner: registro normalizado
+                Miner->>Miner: projetar e guardar registro
+            end
+            Miner->>Miner: montar resultado e manifesto
         end
+    else falha operacional na resolução
+        Provider-->>Miner: OperationalError
+        Miner->>Miner: produzir um resultado failed por solicitação
     end
-    Miner-->>Consumer: resultado com manifesto
-    Consumer->>Result: export(path)
+    Miner-->>Consumer: tupla de resultados
+    Note over Consumer,Miner: Erros inesperados propagam e encerram a chamada
 ```
 
-## Mecanismos avaliados
+## Padrões e mecanismos
 
-Facade concentra o uso público em `Miner`. Adapter encapsula integrações. Strategy permite filtros substituíveis quando existirem alternativas reais. Iterator reduz a necessidade de carregar registros simultaneamente na memória. Registry será avaliado ao introduzir coletores personalizados. Injeção de dependências por composição permite testar coletores e filtros com fontes controladas sem introduzir um contêiner.
+`Miner` aplica o padrão estrutural GoF Facade. A arquitetura modular segue a ideia de portas e adaptadores. O registro por instância associa nomes a coletores, e a injeção de dependências compõe as extensões. `Protocol` e a iteração sobre `Iterable` são mecanismos de Python. Adaptadores concretos e estratégias de filtragem pertencem a etapas futuras.

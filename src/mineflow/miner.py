@@ -1,0 +1,169 @@
+"""Public facade for collecting resources from an injected provider."""
+
+from collections.abc import Iterable, Mapping
+from datetime import datetime, timezone
+from types import MappingProxyType
+from typing import Literal
+from uuid import uuid4
+
+from ._version import __version__
+from .contracts import Collector, Provider
+from .errors import (
+    ConfigurationError,
+    InvalidRequestError,
+    OperationalError,
+    UnknownResourceError,
+)
+from .models import (
+    CollectionContext,
+    CollectionFailure,
+    CollectionRequest,
+    CollectionResult,
+    CollectionStatus,
+    ExecutionManifest,
+    _is_public_identifier,
+)
+
+
+class Miner:
+    """Collect resources with an injected provider and a per-instance registry."""
+
+    def __init__(
+        self,
+        repository: str,
+        provider: Provider,
+        *,
+        collectors: Mapping[str, Collector] | None = None,
+    ) -> None:
+        if not _is_public_identifier(repository):
+            raise ConfigurationError(
+                "Repository must be a non-empty public identifier."
+            )
+        name = getattr(provider, "name", None)
+        if not _is_public_identifier(name):
+            raise ConfigurationError("Provider must have a non-empty public name.")
+        if not callable(getattr(provider, "resolve", None)):
+            raise ConfigurationError("Provider must expose resolve().")
+        self._repository = repository
+        self._provider = provider
+        self._provider_name = name
+        self._collectors: dict[str, Collector] = {}
+        if collectors is not None:
+            if not isinstance(collectors, Mapping):
+                raise ConfigurationError("Collectors must be a mapping.")
+            for resource, collector in collectors.items():
+                self.register_collector(resource, collector)
+
+    def register_collector(self, resource: str, collector: Collector) -> None:
+        """Register a collector under an unused resource name."""
+        if not _is_public_identifier(resource):
+            raise ConfigurationError("Resource must be a non-empty public identifier.")
+        if resource in self._collectors:
+            raise ConfigurationError(
+                f"A collector is already registered for {resource!r}."
+            )
+        if not callable(getattr(collector, "collect", None)):
+            raise ConfigurationError("Collector must expose collect().")
+        self._collectors[resource] = collector
+
+    def collect(self, request: CollectionRequest | str) -> CollectionResult:
+        """Collect a registered resource and return its records and manifest."""
+        return self.collect_many((request,))[0]
+
+    def collect_many(
+        self, requests: Iterable[CollectionRequest | str]
+    ) -> tuple[CollectionResult, ...]:
+        """Validate the batch, resolve its revision once, and collect in order."""
+        if isinstance(requests, (str, bytes, bytearray)):
+            raise InvalidRequestError("Pass an iterable of requests to collect_many().")
+        try:
+            iterator = iter(requests)
+        except TypeError as error:
+            raise InvalidRequestError("Expected an iterable of requests.") from error
+        plan: list[tuple[CollectionRequest, Collector]] = []
+        for request in iterator:
+            if isinstance(request, str):
+                request = CollectionRequest(request)
+            if not isinstance(request, CollectionRequest):
+                raise InvalidRequestError(
+                    "Expected a resource name or CollectionRequest."
+                )
+            try:
+                collector = self._collectors[request.resource]
+            except KeyError:
+                raise UnknownResourceError(
+                    f"No collector registered for {request.resource!r}."
+                ) from None
+            plan.append((request, collector))
+        if not plan:
+            return ()
+
+        started_at = datetime.now(timezone.utc)
+        revision = None
+        failure = None
+        try:
+            revision = self._provider.resolve(self._repository)
+        except OperationalError as error:
+            failure = CollectionFailure("resolve", type(error).__name__)
+        if revision is not None and not _is_public_identifier(revision):
+            raise TypeError("Expected a public revision identifier or None.")
+
+        context = CollectionContext(self._repository, revision)
+        return tuple(
+            self._run(request, collector, context, started_at, failure)
+            for request, collector in plan
+        )
+
+    def _run(
+        self,
+        request: CollectionRequest,
+        collector: Collector,
+        context: CollectionContext,
+        started_at: datetime,
+        failure: CollectionFailure | None,
+    ) -> CollectionResult:
+        limitations: tuple[Literal["revision_unavailable"], ...] = (
+            ("revision_unavailable",)
+            if failure is None and context.revision is None
+            else ()
+        )
+        records: list[Mapping[str, object]] = []
+        if failure is None:
+            fields = request.fields
+            try:
+                for record in collector.collect(context, self._provider):
+                    if not isinstance(record, Mapping) or any(
+                        not isinstance(key, str) for key in record
+                    ):
+                        raise TypeError(
+                            "Collector records must be mappings with string keys."
+                        )
+                    if fields is None:
+                        projected = dict(record)
+                    else:
+                        projected = {
+                            field: record[field] for field in fields if field in record
+                        }
+                    records.append(MappingProxyType(projected))
+            except OperationalError as error:
+                failure = CollectionFailure("collect", type(error).__name__)
+
+        if failure is not None:
+            status = CollectionStatus.PARTIAL if records else CollectionStatus.FAILED
+        else:
+            status = CollectionStatus.COMPLETE if records else CollectionStatus.EMPTY
+        manifest = ExecutionManifest(
+            execution_id=uuid4(),
+            repository=context.repository,
+            provider=self._provider_name,
+            revision=context.revision,
+            request=request,
+            library_version=__version__,
+            started_at=started_at,
+            finished_at=datetime.now(timezone.utc),
+            status=status,
+            record_count=len(records),
+            failure=failure,
+            limitations=limitations,
+        )
+        return CollectionResult(tuple(records), manifest)

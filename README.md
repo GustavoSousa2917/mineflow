@@ -8,7 +8,9 @@ A proposta é coletar, filtrar, normalizar, relacionar, transformar e exportar r
 
 ## Estado atual
 
-A versão **0.1.0**, nesta etapa de fundação, oferece um pacote instalável para Python 3.10 ou superior, um atributo de versão e verificações de desenvolvimento. A fachada `Miner`, a coleta de commits, os filtros, as diferenças, a exportação e os manifestos estão planejados para a linha v0.1. A integração com GitHub e as demais fontes estão no [roadmap](docs/roadmap.md).
+A versão **0.1.0** disponibiliza o núcleo de coleta para Python 3.10 ou superior. A fachada `Miner` recebe provedores e coletores fornecidos pelo consumidor. O núcleo coleta um recurso ou um lote, projeta campos e devolve registros acompanhados de manifestos, inclusive quando a coleta termina vazia, parcial ou com falha.
+
+Git local, GitHub, filtros, enriquecimento e exportação permanecem no [roadmap](docs/roadmap.md).
 
 ## Instalação e verificação
 
@@ -24,6 +26,29 @@ python -m venv .venv
 ```
 
 Para instalar somente a biblioteca, execute `.venv/bin/python -m pip install .` a partir da raiz do checkout.
+
+## Coleta com extensões próprias
+
+O [exemplo executável](examples/custom_collector.py) usa um provedor em memória e um coletor de releases sintéticas. Execute-o a partir da raiz do checkout.
+
+```bash
+.venv/bin/python examples/custom_collector.py
+```
+
+```python
+from examples.custom_collector import MemoryProvider, ReleaseCollector
+from mineflow import CollectionRequest, Miner
+
+miner = Miner("demo", MemoryProvider(), collectors={"releases": ReleaseCollector()})
+result = miner.collect(CollectionRequest("releases", fields=["name"]))
+
+print(result.status.value)
+print(dict(result.records[0]))
+```
+
+Use `register_collector(resource, collector)` para registrar extensões na instância e `collect_many([...])` para coletar vários recursos em ordem com a mesma revisão resolvida. `collect` e `collect_many` aceitam nomes de recursos e objetos `CollectionRequest`. Cada `CollectionResult` contém registros e um `ExecutionManifest` com UUID próprio.
+
+Para escrever extensões, implemente `Provider` e `Collector`. Use `OperationalError` para falhas esperadas que devam aparecer como `FAILED` ou `PARTIAL`. Erros inesperados propagam. Consulte [arquitetura e contratos](docs/architecture.md) para os demais estados, a política de seleção e as limitações do manifesto.
 
 ## Visão da API futura
 
