@@ -100,7 +100,7 @@ def test_json_preserves_structure_order_nulls_unicode_and_execution(tmp_path):
     assert manifest["execution_id"] == str(result.manifest.execution_id)
     assert manifest["started_at"] == result.manifest.started_at.isoformat()
     assert manifest["finished_at"] == result.manifest.finished_at.isoformat()
-    assert manifest["library_version"] == "0.4.0"
+    assert manifest["library_version"] == "1.0.0"
     assert manifest["provider"] == "synthetic"
     assert manifest["revision"] == "snapshot"
     assert manifest["request"] == {
