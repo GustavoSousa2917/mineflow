@@ -10,7 +10,7 @@ A proposta é coletar, filtrar, normalizar, relacionar, transformar e exportar r
 
 A versão **0.1.0** disponibiliza o núcleo de coleta para Python 3.10 ou superior e a coleta básica de commits de repositórios Git locais. A fachada `Miner` recebe provedores e coletores fornecidos pelo consumidor. O núcleo coleta um recurso ou um lote, filtra, enriquece os registros aceitos sob demanda e projeta campos e devolve registros acompanhados de manifestos, inclusive quando a coleta termina vazia, parcial ou com falha.
 
-GitHub e exportação permanecem no [roadmap](docs/roadmap.md).
+O MVP local está consolidado. GitHub e outras fontes remotas permanecem no [roadmap](docs/roadmap.md).
 
 ## Instalação e verificação
 
@@ -97,6 +97,17 @@ Use `register_collector(resource, collector)` para registrar extensões na inst�
 
 Para escrever extensões, implemente `Provider` e `Collector`. Use `OperationalError` para falhas esperadas que devam aparecer como `FAILED` ou `PARTIAL`. Erros inesperados propagam. Consulte [arquitetura e contratos](docs/architecture.md) para os demais estados, a política de seleção e as limitações do manifesto.
 
+## Exportação JSON e CSV
+
+Use `result.export("results/commits.json")` para JSON com manifesto embutido ou `result.export("results/commits.csv")` para CSV com manifesto auxiliar. `result.export_manifest("results/execution.json")` grava apenas o manifesto. Crie o diretório de destino antes de executar. A API recusa sobrescrita por padrão.
+
+```bash
+mkdir -p results
+.venv/bin/python examples/export_commits.py /caminho/do/repo results/commits.json --prefix refactor:
+```
+
+- [API, esquema e política de planilhas](docs/exporting.md)
+
 ## Visão da API futura
 
 O exemplo abaixo descreve o uso pretendido após a integração com GitHub.
@@ -115,6 +126,8 @@ result.export("results.json")
 
 A pesquisa **Quando os padrões de projeto são introduzidos? Um Estudo de Refatorações em Projetos Open Source** será conduzida por uma aplicação consumidora independente. As regras de evidência e de interpretação científica pertencem a essa aplicação.
 
+- [MVP local, API e distribuição](docs/mvp.md)
+- [Histórico de mudanças](CHANGELOG.md)
 - [Requisitos e prioridades](docs/requirements.md)
 - [Filtros](docs/filters.md)
 - [Enriquecimento](docs/enrichment.md)
@@ -124,4 +137,5 @@ A pesquisa **Quando os padrões de projeto são introduzidos? Um Estudo de Refat
 - [Decisão sobre o Git CLI](docs/decisions/0002-local-git-cli.md)
 - [Decisão sobre enriquecimento sob demanda](docs/decisions/0003-on-demand-enrichment.md)
 - [Decisão sobre leitura de blobs históricos](docs/decisions/0004-historical-blobs.md)
+- [Decisão sobre exportação e publicação](docs/decisions/0005-export-publication.md)
 - [Licença MIT](LICENSE)

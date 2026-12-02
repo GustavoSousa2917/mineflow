@@ -92,4 +92,4 @@ O exemplo mostra caminhos, tamanhos e estados. Para simular recuperação parcia
 
 ## Implicações para exportação
 
-Um caminho pode conter substitutos Unicode isolados introduzidos por `surrogateescape`. Em Python, `path.encode("utf-8", "surrogateescape")` recupera os bytes originais. Sistemas que exigem texto Unicode válido podem rejeitar substitutos isolados, inclusive quando escapados em JSON. Um futuro exportador deverá documentar uma representação reversível, como Base64 dos bytes do caminho quando necessário, com identificação explícita da codificação. Em CSV, o quoting resolve separadores e quebras de linha, mas a codificação dos bytes do caminho exige política própria. Descartar ou substituir bytes confundiria caminhos diferentes.
+Um caminho pode conter substitutos Unicode isolados introduzidos por `surrogateescape`. Em Python, `path.encode("utf-8", "surrogateescape")` recupera os bytes originais. Os exportadores usam um envelope Base64 para transportar esses bytes em UTF-8 válido. [Gramática e reconstrução](exporting.md)

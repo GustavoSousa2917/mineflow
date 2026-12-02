@@ -9,7 +9,7 @@ P0 cobre a fundação, o núcleo e a primeira entrega funcional, conforme o esta
 | RF-01 | P0 | Fundação | Instalar e importar `mineflow` e consultar a versão do pacote. |
 | RF-02 | P0 | Implementado v0.1 | Coletar commits alcançáveis de uma revisão Git local via `Miner`, em ordem topológica, e sinalizar históricos shallow. |
 | RF-03 | P0 | Implementado v0.1 | Enriquecer registros aceitos sob solicitação e registrar base, política, limites e falhas de diff e arquivos modificados. |
-| RF-04 | P0 | Planejado v0.1 | Exportar registros em JSON e CSV e integrar o manifesto de execução à exportação. |
+| RF-04 | P0 | Implementado v0.1 | Exportar registros em JSON e CSV, preservar estados e oferecer exportação independente do manifesto. |
 | RF-05 | P1 | Planejado v0.2 | Coletar dados de GitHub com autenticação, paginação, retry limitado e indicação explícita de resultados parciais. |
 | RF-06 | P1 | Planejado v0.2 | Disponibilizar coletores para commits, issues, pull requests, repositórios, contribuidores, branches, tags e releases. |
 | RF-07 | P2 | Planejado v0.3 | Coletar endpoints autorizados pelo provedor. |
@@ -29,12 +29,13 @@ P0 cobre a fundação, o núcleo e a primeira entrega funcional, conforme o esta
 | --- | --- | --- |
 | RNF-01 | P0 | Pacote instalável com setuptools, layout `src` e Python ≥ 3.10, com CI em 3.10, 3.12 e 3.14. |
 | RNF-02 | P0 | Núcleo independente de detalhes dos provedores e de regras científicas. |
-| RNF-03 | P0 | Credenciais fornecidas em tempo de execução e excluídas de logs, exportações e manifestos. |
+| RNF-03 | P0 | Credenciais operacionais fornecidas em tempo de execução e excluídas de logs e manifestos. Conteúdo minerado pode conter segredos históricos. |
 | RNF-04 | P0 | Registrar parâmetros, versões e revisões suficientes para repetir a coleta quando a fonte permitir. |
 | RNF-05 | P1 | Processar registros incrementalmente quando isso reduzir o uso de memória e explicitar falhas que interrompam a coleta. |
 | RNF-06 | P1 | Preferir a biblioteca padrão e validar extensões por contratos documentados. |
 | RNF-07 | P3 | Documentar instalação, API pública e exemplos para distribuição estável. |
 | RNF-08 | P0 | O adaptador Git local deve usar o Git CLI em modo de leitura, com timeout e sem acesso remoto. |
+| RNF-09 | P0 | Gerar wheel e sdist instaláveis em ambientes limpos e manter documentação, exemplos e fixtures no sdist. |
 
 ## Escopo da aplicação científica
 

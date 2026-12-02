@@ -4,13 +4,18 @@ from collections.abc import Mapping, Sequence
 from dataclasses import dataclass, field
 from datetime import datetime
 from enum import Enum
+from os import PathLike
+from pathlib import Path
 from types import MappingProxyType
-from typing import Literal
+from typing import TYPE_CHECKING, Literal
 from uuid import UUID
 
 from ._identifiers import _is_public_identifier
 from .errors import InvalidRequestError
 from .filters import RecordFilter, _normalize
+
+if TYPE_CHECKING:
+    from .contracts import Exporter
 
 
 class CollectionStatus(str, Enum):
@@ -158,3 +163,32 @@ class CollectionResult:
     @property
     def status(self) -> CollectionStatus:
         return self.manifest.status
+
+    def export(
+        self,
+        path: str | PathLike[str],
+        *,
+        format: str | None = None,
+        overwrite: bool = False,
+        include_manifest: bool = True,
+        exporter: "Exporter | None" = None,
+    ) -> tuple[Path, ...]:
+        """Export this collected result and return the published paths in order."""
+        from .exporters import export_result
+
+        return export_result(
+            self,
+            path,
+            format=format,
+            overwrite=overwrite,
+            include_manifest=include_manifest,
+            exporter=exporter,
+        )
+
+    def export_manifest(
+        self, path: str | PathLike[str], *, overwrite: bool = False
+    ) -> Path:
+        """Export the original execution manifest independently of the records."""
+        from .exporters import export_manifest
+
+        return export_manifest(self.manifest, path, overwrite=overwrite)
