@@ -66,7 +66,11 @@ def _normalize(value: object, active: set[int]) -> object:
     try:
         if kind in _MODELS:
             model = {field.name: getattr(value, field.name) for field in fields(value)}
+            if kind is CollectionRequest and value.parameters is None:
+                del model["parameters"]
             if kind is ExecutionManifest:
+                if value.source_metadata is None:
+                    del model["source_metadata"]
                 model.update(
                     accepted_count=value.accepted_count,
                     examined_count=value.examined_count,

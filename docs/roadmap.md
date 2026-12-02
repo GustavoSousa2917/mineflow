@@ -10,7 +10,7 @@
 | 0.1.0 · conteúdo histórico | Implementada a recuperação dos lados anterior e posterior, com seleção, limites e estados por arquivo. |
 | 0.1.0 · exportação | Implementados JSON, CSV e manifesto independente com publicação protegida. |
 | 0.1.0 · MVP local | Consolidado com API, exemplos, documentação e distribuição local em wheel e sdist. |
-| v0.2 | GitHub, autenticação, paginação, retry e coletores especializados. |
+| 0.2.0 · GitHub REST | Implementados cliente HTTPS, autenticação opcional, paginação, retries, coletores especializados e enriquecimento de commits. |
 | v0.3 | Coleta de endpoints autorizados e transformação. |
 | v0.4 | Relacionamentos entre registros e consulta ao histórico. |
 | v0.5 | Exemplos de aplicações consumidoras e integração com a pesquisa externa. |

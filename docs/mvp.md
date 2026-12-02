@@ -1,4 +1,4 @@
-# MVP local 0.1.0
+# MVP local na versão 0.2.0
 
 O fluxo local cobre coleta de commits, filtros, enriquecimento, projeção, manifestos e exportação. O pacote requer Python 3.10 ou superior e usa apenas a biblioteca padrão em execução. O fluxo Git requer o Git CLI. As extensões sintéticas e a exportação de resultados materializados funcionam de forma independente do Git.
 
@@ -60,16 +60,17 @@ Instale a ferramenta `build` em um ambiente de desenvolvimento ou de empacotamen
 ```bash
 python -m build
 python -m venv .venv-consumo
-.venv-consumo/bin/python -m pip install dist/mineflow-0.1.0-py3-none-any.whl
+.venv-consumo/bin/python -m pip install dist/mineflow-0.2.0-py3-none-any.whl
 .venv-consumo/bin/python -m pip check
 ```
 
-O sdist inclui documentação, exemplos, testes e fixtures de integração. Pode ser instalado com `pip install dist/mineflow-0.1.0.tar.gz` em outro ambiente. A etapa de build da distribuição fonte requer o backend declarado em `pyproject.toml`. As ferramentas de empacotamento são separadas das dependências de execução.
+O sdist inclui documentação, exemplos, testes e fixtures de integração. Pode ser instalado com `pip install dist/mineflow-0.2.0.tar.gz` em outro ambiente. A etapa de build da distribuição fonte requer o backend declarado em `pyproject.toml`. As ferramentas de empacotamento são separadas das dependências de execução.
 
 ## Limites
 
-O MVP funciona localmente. O Git CLI, os objetos disponíveis localmente, o volume de resultados materializados e os limites de cada enriquecimento determinam a capacidade de coleta. A exportação publica arquivos individualmente e requer um sistema de arquivos com suporte a hard links para a política sem sobrescrita. Patches e snapshots exigem cuidado no armazenamento. Integrações remotas e processamento integral em streaming seguem no roadmap.
+O MVP funciona localmente. O Git CLI, os objetos disponíveis localmente, o volume de resultados materializados e os limites de cada enriquecimento determinam a capacidade de coleta. A exportação publica arquivos individualmente e requer um sistema de arquivos com suporte a hard links para a política sem sobrescrita. Patches e snapshots exigem cuidado no armazenamento. Outras fontes remotas e processamento integral em streaming seguem no roadmap.
 
+- [GitHub REST](github.md)
 - [Arquitetura](architecture.md)
 - [Exportação](exporting.md)
 - [Histórico de mudanças](../CHANGELOG.md)

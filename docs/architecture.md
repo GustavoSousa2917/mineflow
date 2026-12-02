@@ -1,6 +1,6 @@
 # Arquitetura
 
-O MVP 0.1.0 reúne o núcleo de coleta, o provedor Git local, a filtragem e o enriquecimento sob demanda. A exportação JSON e CSV atua sobre resultados já coletados. Fontes remotas fazem parte do [roadmap](roadmap.md).
+O MVP 0.1.0 reúne o núcleo de coleta, o provedor Git local, a filtragem e o enriquecimento sob demanda. A exportação JSON e CSV atua sobre resultados já coletados. GitHub REST é suportado desde a versão 0.2.0. Outras fontes remotas fazem parte do [roadmap](roadmap.md).
 
 ## Responsabilidades
 
@@ -8,6 +8,8 @@ O MVP 0.1.0 reúne o núcleo de coleta, o provedor Git local, a filtragem e o en
 | --- | --- |
 | `Miner` | Valida solicitações, resolve uma revisão por chamada e coordena os coletores registrados na instância. |
 | `Provider` | Identifica a fonte e resolve uma referência pública de revisão, quando disponível. |
+| `RequestProvider` e `RequestSession` | Validam e isolam a configuração e a proveniência de cada solicitação remota. |
+| `GitHubProvider` | Adapta endpoints REST conhecidos usando um cliente HTTPS injetável. |
 | `ContextProvider` | Capacidade opcional para devolver a revisão e limitações observadas na resolução. |
 | `LocalGitProvider` | Adapta o Git CLI para resolução de revisões e leitura de objetos de commit. |
 | `CommitCollector` | Normaliza objetos de commit em registros MineFlow. |
@@ -31,6 +33,8 @@ flowchart LR
     Enrich[CommitEnricher] -. satisfaz .-> Contracts
     Enrich -->|comparação e leitura limitada de blobs| LocalGit
     LocalGit --> CLI[Git CLI]
+    GitHub[GitHubProvider] -. satisfaz .-> Contracts
+    GitHub --> HTTPS[Cliente HTTPS GET]
     Miner --> Filters[Motor de filtros]
     Miner --> Result[Resultado e manifesto]
     Result --> Export[Publicação de arquivos]
@@ -43,6 +47,7 @@ flowchart LR
 - `Collector.collect(context, provider)` retorna um iterável de mapeamentos com chaves de texto. O coletor sinaliza interrupções operacionais esperadas com `OperationalError`. A fachada consome os registros um a um. A versão atual materializa todos os resultados em memória para permitir consultas repetidas, o que limita o volume que cabe em uma chamada. O contrato iterável mantém aberta a possibilidade de uma API de streaming futura. Cada registro aceito tem uma cópia superficial de somente leitura. Valores internos conservam suas referências originais.
 - `Miner.collect(request)` aceita o nome exato do recurso ou uma `CollectionRequest`. `collect_many(requests)` valida o lote inteiro antes de acessar a fonte e devolve uma tupla na ordem recebida, com entradas repetidas preservadas. Um lote vazio devolve uma tupla vazia sem consultar a fonte. Colisões no registro geram `ConfigurationError`. Solicitações inválidas geram `InvalidRequestError`, com `UnknownResourceError` para recursos sem coletor. Todas derivam de `MineFlowError`.
 - `CollectionRequest.filters` aceita uma expressão declarativa validada e copiada ou um predicado Python. A filtragem ocorre antes da projeção, e o manifesto distingue registros examinados, aceitos e descartados. Consulte a [semântica dos filtros](filters.md).
+- Provedores com `RequestProvider` validam sessões por solicitação antes de acessar a fonte. Cada sessão pode registrar `source_metadata` e resolver a revisão separadamente. A resolução compartilhada dos provedores existentes permanece disponível. [Integração GitHub](github.md)
 - `CollectionRequest.include` escolhe enriquecimentos registrados por recurso. O núcleo enriquece apenas registros aceitos, antes de projetar campos. O manifesto guarda tentativas e limites, sem incluir os payloads. [Políticas de enriquecimento](enrichment.md)
 - `CollectionRequest.fields` seleciona chaves de primeiro nível. `None` preserva todos os campos. A seleção explícita preserva a ordem da primeira ocorrência de cada campo, omite campos ausentes e mantém valores presentes iguais a `None`. Uma lista vazia produz um mapeamento vazio por registro coletado, sem alterar a contagem.
 - Cada manifesto tem um `execution_id` UUID v4 distinto, inclusive em lotes com recursos repetidos. Registra a fonte, o repositório, a revisão repassada ao coletor, a versão da biblioteca, a solicitação normalizada, os horários UTC, a quantidade e o estado. O horário inicial é compartilhado pelo lote e inclui a resolução. O término é registrado por solicitação.
@@ -219,6 +224,26 @@ sequenceDiagram
     Publish-->>Consumer: caminhos efetivamente publicados
 ```
 
+```mermaid
+sequenceDiagram
+    participant Miner
+    participant Session as Sessão GitHub
+    participant Client as Cliente HTTPS
+    participant API as GitHub REST
+    Miner->>Session: validar lote e preparar sessões sem I/O
+    opt commits
+        Session->>Client: resolver SHA
+        Client->>API: GET
+    end
+    loop páginas autorizadas
+        Session->>Client: GET com orçamento
+        Client->>API: GET com TLS
+        API-->>Session: JSON e continuação via cliente
+        Session-->>Miner: registros normalizados pelo coletor
+    end
+    Session-->>Miner: metadados da fonte
+```
+
 ## Padrões e mecanismos
 
-`Miner` aplica o padrão estrutural GoF Facade. A arquitetura modular segue a ideia de portas e adaptadores. O registro por instância associa nomes a coletores, e a injeção de dependências compõe as extensões. `Protocol` e a iteração sobre `Iterable` são mecanismos de Python. `LocalGitProvider` aplica o padrão estrutural GoF Adapter ao traduzir comandos e falhas do Git para os contratos da biblioteca. A seleção de `JSONExporter`, `CSVExporter` ou de uma extensão pelo contrato comum demonstra o padrão GoF Strategy. A escolha entre expressão declarativa e predicado injetado usa composição.
+`Miner` aplica o padrão estrutural GoF Facade. A arquitetura modular segue a ideia de portas e adaptadores. O registro por instância associa nomes a coletores, e a injeção de dependências compõe as extensões. `Protocol` e a iteração sobre `Iterable` são mecanismos de Python. `LocalGitProvider` aplica o padrão estrutural GoF Adapter ao traduzir comandos e falhas do Git para os contratos da biblioteca. `GitHubProvider` traduz recursos REST para os mesmos contratos. A seleção de `JSONExporter`, `CSVExporter` ou de uma extensão pelo contrato comum demonstra o padrão GoF Strategy. A escolha entre expressão declarativa e predicado injetado usa composição.

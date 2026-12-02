@@ -10,8 +10,8 @@ P0 cobre a fundação, o núcleo e a primeira entrega funcional, conforme o esta
 | RF-02 | P0 | Implementado v0.1 | Coletar commits alcançáveis de uma revisão Git local via `Miner`, em ordem topológica, e sinalizar históricos shallow. |
 | RF-03 | P0 | Implementado v0.1 | Enriquecer registros aceitos sob solicitação e registrar base, política, limites e falhas de diff e arquivos modificados. |
 | RF-04 | P0 | Implementado v0.1 | Exportar registros em JSON e CSV, preservar estados e oferecer exportação independente do manifesto. |
-| RF-05 | P1 | Planejado v0.2 | Coletar dados de GitHub com autenticação, paginação, retry limitado e indicação explícita de resultados parciais. |
-| RF-06 | P1 | Planejado v0.2 | Disponibilizar coletores para commits, issues, pull requests, repositórios, contribuidores, branches, tags e releases. |
+| RF-05 | P1 | Implementado v0.2 | Coletar dados de GitHub com autenticação, paginação, retry limitado e indicação explícita de resultados parciais. |
+| RF-06 | P1 | Implementado v0.2 | Disponibilizar coletores GitHub para commits, issues, pull requests, releases, tags, branches e comentários de discussão e revisão. |
 | RF-07 | P2 | Planejado v0.3 | Coletar endpoints autorizados pelo provedor. |
 | RF-08 | P2 | Planejado v0.3 | Transformar registros. |
 | RF-09 | P2 | Planejado v0.3+ | Permitir adaptadores adicionais, como GitLab e Bitbucket. |
@@ -22,6 +22,7 @@ P0 cobre a fundação, o núcleo e a primeira entrega funcional, conforme o esta
 | RF-14 | P0 | Implementado v0.1 | Filtrar registros com operadores genéricos, incluindo prefixo do assunto, e registrar as contagens de examinados, aceitos e descartados. |
 | RF-15 | P0 | Implementado v0.1 | Validar filtros declarativos compostos antes do acesso à fonte e aceitar predicados personalizados com limitação de reprodutibilidade explícita. |
 | RF-16 | P0 | Implementado v0.1 | Recuperar texto anterior e posterior dos blobs associados às mudanças selecionadas, com identificação de estados, limites e proveniência. |
+| RF-17 | P2 | Planejado | Disponibilizar coleta de repositórios e contribuidores como recursos. |
 
 ## Requisitos não funcionais
 

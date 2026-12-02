@@ -5,12 +5,20 @@ from contextlib import closing
 from dataclasses import replace
 from datetime import datetime, timezone
 from types import MappingProxyType
+from typing import cast
 from uuid import uuid4
 
 from ._identifiers import _is_public_identifier
 from ._version import __version__
-from .contracts import Collector, ContextProvider, Enricher, Provider
-from .enrichment import _enrich, _Enrichers, _Registration
+from .contracts import (
+    Collector,
+    ContextProvider,
+    Enricher,
+    Provider,
+    RequestProvider,
+    RequestSession,
+)
+from .enrichment import _enrich, _Enrichers, _freeze_metadata, _Registration
 from .errors import (
     ConfigurationError,
     InvalidRequestError,
@@ -92,6 +100,7 @@ class Miner:
         except TypeError as error:
             raise InvalidRequestError("Expected an iterable of requests.") from error
         plan = []
+        request_provider = isinstance(self._provider, RequestProvider)
         for request in iterator:
             if isinstance(request, str):
                 request = CollectionRequest(request)
@@ -106,19 +115,56 @@ class Miner:
                     f"No collector registered for {request.resource!r}."
                 ) from None
             enrichers = self._enrichers.plan(request.resource, request.include)
-            plan.append((request, collector, enrichers))
+            if request_provider:
+                assert isinstance(self._provider, RequestProvider)
+                provider = self._provider.for_request(self._repository, request)
+                if not isinstance(provider, RequestSession):
+                    raise TypeError("Expected a request session.")
+            else:
+                if request.parameters is not None:
+                    raise InvalidRequestError(
+                        "This provider does not accept resource parameters."
+                    )
+                provider = self._provider
+            validate = getattr(collector, "validate_provider", None)
+            if validate is not None:
+                validate(provider)
+            plan.append((request, collector, enrichers, provider))
         if not plan:
             return ()
 
         started_at = datetime.now(timezone.utc)
+        if request_provider:
+            return tuple(
+                self._run(
+                    request,
+                    collector,
+                    enrichers,
+                    provider,
+                    *self._resolve(provider),
+                    started_at,
+                )
+                for request, collector, enrichers, provider in plan
+            )
+        context, failure = self._resolve(self._provider)
+        return tuple(
+            self._run(
+                request, collector, enrichers, provider, context, failure, started_at
+            )
+            for request, collector, enrichers, provider in plan
+        )
+
+    def _resolve(
+        self, provider: Provider
+    ) -> tuple[CollectionContext, CollectionFailure | None]:
         failure = None
         try:
-            if isinstance(self._provider, ContextProvider):
-                context = self._provider.resolve_context(self._repository)
+            if isinstance(provider, ContextProvider):
+                context = provider.resolve_context(self._repository)
                 if not isinstance(context, CollectionContext):
                     raise TypeError("Expected a CollectionContext.")
             else:
-                revision = self._provider.resolve(self._repository)
+                revision = provider.resolve(self._repository)
                 context = CollectionContext(self._repository, revision)
         except OperationalError as error:
             context = CollectionContext(self._repository, None)
@@ -134,19 +180,17 @@ class Miner:
         if context.revision is not None and not _is_public_identifier(context.revision):
             raise TypeError("Expected a public revision identifier or None.")
 
-        return tuple(
-            self._run(request, collector, enrichers, context, started_at, failure)
-            for request, collector, enrichers in plan
-        )
+        return context, failure
 
     def _run(
         self,
         request: CollectionRequest,
         collector: Collector,
         enrichers: Mapping[_Registration, tuple[str, ...]],
+        provider: Provider,
         context: CollectionContext,
-        started_at: datetime,
         failure: CollectionFailure | None,
+        started_at: datetime,
     ) -> CollectionResult:
         limitations = context.limitations
         if (
@@ -165,7 +209,7 @@ class Miner:
             request = replace(request, filters=None)
         if failure is None:
             fields = request.fields
-            source = _collect(collector, context, self._provider)
+            source = _collect(collector, context, provider)
             with closing(source):
                 while True:
                     try:
@@ -206,7 +250,7 @@ class Miner:
                         break
                     if enrichers:
                         current = _enrich(
-                            enrichers, projected, context, self._provider, len(records)
+                            enrichers, projected, context, provider, len(records)
                         )
                         attempts.extend(current)
                         enriched += all(attempt.complete for attempt in current)
@@ -224,6 +268,12 @@ class Miner:
             status = CollectionStatus.PARTIAL if records else CollectionStatus.FAILED
         else:
             status = CollectionStatus.COMPLETE if records else CollectionStatus.EMPTY
+        source_metadata = None
+        if isinstance(provider, RequestSession):
+            metadata = provider.source_metadata()
+            if not isinstance(metadata, Mapping):
+                raise TypeError("Source metadata must be a mapping.")
+            source_metadata = cast(Mapping[str, object], _freeze_metadata(metadata, 0))
         manifest = ExecutionManifest(
             execution_id=uuid4(),
             repository=context.repository,
@@ -247,6 +297,7 @@ class Miner:
                 }
             ),
             enriched_count=enriched,
+            source_metadata=source_metadata,
         )
         return CollectionResult(tuple(records), manifest)
 
