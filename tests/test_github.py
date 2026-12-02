@@ -682,3 +682,45 @@ def test_api_relationship_commit_ceiling_is_reported_as_incomplete():
     assert result.manifest.source_metadata["api_record_ceiling"] == 250
     assert result.manifest.failure.error_type == "GitHubPaginationLimit"
     assert len(transport.calls) == 1
+
+
+def test_issue_pagination_accepts_github_forward_cursor_with_page_and_since():
+    since = "2026-10-01T17:53:08Z"
+    next_url = (
+        f"{GITHUB_ORIGIN}/repositories/42/issues"
+        "?per_page=100&since=2026-10-01T17%3A53%3A08Z&state=all&page=2&after=cursor%3D"
+    )
+    miner, transport = setup(
+        ok([{"id": 1}], link=link(next_url)),
+        ok({"id": 42, "full_name": "demo/repo"}),
+        ok([{"id": 2}]),
+    )
+    outcome = miner.collect("issues", parameters={"since": since})
+    assert outcome.status is CollectionStatus.COMPLETE
+    assert tuple(row["id"] for row in outcome.records) == (1, 2)
+    assert outcome.manifest.source_metadata["pages"] == 2
+    assert transport.calls[-1][1]["after"] == ["cursor="]
+    assert "after" not in outcome.manifest.source_metadata["parameters"]
+
+
+@pytest.mark.parametrize(
+    "suffix",
+    [
+        "",
+        "&after=cursor",
+        "&after=",
+        "&after=next&after=",
+        "&after=a%0Ab",
+        "&before=next",
+    ],
+)
+def test_issue_pagination_rejects_changed_or_repeated_cursor(suffix):
+    first = "?per_page=100&state=all&page=2&after=cursor"
+    second = "?per_page=100&state=all&page=3" + suffix
+    miner, transport = setup(
+        ok([{"id": 1}], link=link(first)), ok([{"id": 2}], link=link(second))
+    )
+    outcome = miner.collect("issues")
+    assert outcome.status is CollectionStatus.PARTIAL
+    assert outcome.manifest.failure.error_type == "GitHubPaginationError"
+    assert len(transport.calls) == 2

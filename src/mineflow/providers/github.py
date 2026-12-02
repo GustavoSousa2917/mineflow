@@ -471,7 +471,13 @@ class _GitHubSession:
         return CollectionContext(repository, revision)
 
     def _continuation(
-        self, current: str, target: str, route: str, query: dict, page: int
+        self,
+        current: str,
+        target: str,
+        route: str,
+        query: dict,
+        page: int,
+        seen_issue_cursors: set[str],
     ) -> str:
         if not target or any(not 33 <= ord(char) <= 126 for char in target):
             raise GitHubPaginationError("Invalid GitHub pagination URL.")
@@ -484,16 +490,33 @@ class _GitHubSession:
             url = urljoin(current, target)
             self.config._client.validate_url(url)
             parsed = urlsplit(url)
-            pairs = parse_qsl(parsed.query, strict_parsing=True, max_num_fields=16)
+            pairs = parse_qsl(
+                parsed.query,
+                keep_blank_values=True,
+                strict_parsing=True,
+                max_num_fields=16,
+            )
         except (ValueError, HTTPUnsafeURL):
             raise GitHubPaginationError("Invalid GitHub pagination URL.") from None
         actual = dict(pairs)
+        if len(actual) != len(pairs):
+            raise GitHubPaginationError("Pagination contains duplicate parameters.")
         next_page = actual.pop("page", None)
-        if (
-            len(actual) + 1 != len(pairs)
-            or next_page != str(page + 1)
-            or actual != _wire(query)
-        ):
+        if self.resource == "issues":
+            # GitHub can send both a page number and a forward cursor for issues.
+            cursor = actual.pop("after", None)
+            if cursor is not None:
+                if (
+                    not re.fullmatch(r"[A-Za-z0-9_+/-]{1,512}={0,2}", cursor)
+                    or cursor in seen_issue_cursors
+                ):
+                    raise GitHubPaginationError(
+                        "Invalid or repeated issue pagination cursor."
+                    )
+                seen_issue_cursors.add(cursor)
+            elif seen_issue_cursors:
+                raise GitHubPaginationError("Issue pagination cursor disappeared.")
+        if next_page != str(page + 1) or actual != _wire(query):
             raise GitHubPaginationError(
                 "Pagination changed parameters or repeated/skipped a page."
             )
@@ -537,6 +560,7 @@ class _GitHubSession:
         paginate: bool = True,
     ) -> Iterator[list]:
         url = self._url(route, {**query, "page": 1} if paginate else query)
+        seen_issue_cursors: set[str] = set()
         for page in range(1, self.config._max_pages + 1):
             payload, headers = self._get(url)
             if enrichment:
@@ -556,7 +580,9 @@ class _GitHubSession:
                 )
             if page == self.config._max_pages:
                 raise GitHubPaginationLimit("GitHub maximum page count reached.")
-            url = self._continuation(url, target, route, query, page)
+            url = self._continuation(
+                url, target, route, query, page, seen_issue_cursors
+            )
 
     def raw_entries(self) -> Iterator[dict]:
         def extract(value: object) -> list:
