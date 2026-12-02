@@ -1,7 +1,7 @@
 """A generic and extensible library for mining software repositories."""
 
 from ._version import __version__
-from .contracts import Collector, Provider
+from .contracts import Collector, ContextProvider, Provider
 from .errors import (
     ConfigurationError,
     InvalidRequestError,
@@ -27,6 +27,7 @@ __all__ = [
     "CollectionStatus",
     "Collector",
     "ConfigurationError",
+    "ContextProvider",
     "ExecutionManifest",
     "InvalidRequestError",
     "MineFlowError",

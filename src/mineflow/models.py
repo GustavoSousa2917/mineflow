@@ -57,6 +57,7 @@ class CollectionRequest:
 class CollectionContext:
     repository: str
     revision: str | None
+    limitations: tuple[str, ...] = ()
 
 
 @dataclass(frozen=True)
@@ -80,7 +81,7 @@ class ExecutionManifest:
     status: CollectionStatus
     record_count: int
     failure: CollectionFailure | None
-    limitations: tuple[Literal["revision_unavailable"], ...]
+    limitations: tuple[str, ...]
 
 
 @dataclass(frozen=True)

@@ -8,9 +8,9 @@ A proposta é coletar, filtrar, normalizar, relacionar, transformar e exportar r
 
 ## Estado atual
 
-A versão **0.1.0** disponibiliza o núcleo de coleta para Python 3.10 ou superior. A fachada `Miner` recebe provedores e coletores fornecidos pelo consumidor. O núcleo coleta um recurso ou um lote, projeta campos e devolve registros acompanhados de manifestos, inclusive quando a coleta termina vazia, parcial ou com falha.
+A versão **0.1.0** disponibiliza o núcleo de coleta para Python 3.10 ou superior e a coleta básica de commits de repositórios Git locais. A fachada `Miner` recebe provedores e coletores fornecidos pelo consumidor. O núcleo coleta um recurso ou um lote, projeta campos e devolve registros acompanhados de manifestos, inclusive quando a coleta termina vazia, parcial ou com falha.
 
-Git local, GitHub, filtros, enriquecimento e exportação permanecem no [roadmap](docs/roadmap.md).
+GitHub, filtros, enriquecimento, diferenças e exportação permanecem no [roadmap](docs/roadmap.md).
 
 ## Instalação e verificação
 
@@ -26,6 +26,27 @@ python -m venv .venv
 ```
 
 Para instalar somente a biblioteca, execute `.venv/bin/python -m pip install .` a partir da raiz do checkout.
+
+## Coleta de commits de Git local
+
+O provedor local requer o executável Git no `PATH`. O ambiente de referência utiliza Git 2.45 ou superior. Repositórios comuns, bare e worktrees são aceitos. O [exemplo executável](examples/local_commits.py) seleciona SHA e assunto e mostra os primeiros cinco registros, junto da revisão, do estado e da contagem total.
+
+```bash
+.venv/bin/python examples/local_commits.py /caminho/do/repositorio --ref HEAD
+```
+
+```python
+from mineflow import CollectionRequest, Miner
+from mineflow.collectors import CommitCollector
+from mineflow.providers import LocalGitProvider
+
+provider = LocalGitProvider("/caminho/do/repositorio", ref="main", timeout=30)
+miner = Miner("meu-repositorio", provider, collectors={"commits": CommitCollector()})
+result = miner.collect(CollectionRequest("commits", fields=["sha", "subject"]))
+print(result.status.value, result.manifest.revision, result.manifest.record_count)
+```
+
+O caminho é fornecido ao provedor, e o identificador público fornecido a `Miner` aparece no manifesto. Use um nome sem dados sensíveis. O timeout é aplicado a cada subprocesso Git. Consulte a [arquitetura](docs/architecture.md) para os campos, a ordem topológica, a semântica de revisão e o tratamento de históricos shallow.
 
 ## Coleta com extensões próprias
 
@@ -72,4 +93,5 @@ A pesquisa **Quando os padrões de projeto são introduzidos? Um Estudo de Refat
 - [Arquitetura e contratos](docs/architecture.md)
 - [Roadmap, histórias e critérios de aceitação](docs/roadmap.md)
 - [Decisão arquitetural inicial](docs/decisions/0001-architecture.md)
+- [Decisão sobre o Git CLI](docs/decisions/0002-local-git-cli.md)
 - [Licença MIT](LICENSE)
