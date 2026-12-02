@@ -1,5 +1,12 @@
 # Histórico de mudanças
 
+## 0.4.0
+
+- Cinco aplicações consumidoras para commits, churn, issues, releases e rastreabilidade.
+- Aplicação científica independente com triagem estática de Observer em Python, revisão humana, evidências documentais e observações longitudinais.
+- Demonstração offline reproduzível, guias de execução e matriz de componentes reutilizados.
+- Distribuição fonte com aplicações e testes. O wheel continua restrito à biblioteca.
+
 ## 0.3.0
 
 - Configuração direta de provedores oficiais com `Miner.from_git` e `Miner.from_github`.

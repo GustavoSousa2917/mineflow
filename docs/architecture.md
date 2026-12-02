@@ -266,3 +266,7 @@ flowchart TD
 ```
 
 `Miner.from_git` e `Miner.from_github` compõem as implementações oficiais por instância. Os contratos e a execução da fachada continuam genéricos. Composição e observações trabalham sobre resultados e conservam seus manifestos. O histórico fixa os dois extremos e reutiliza a coleta de commits e os enriquecimentos. Consulte o [ADR de mineração avançada](decisions/0007-advanced-mining.md).
+
+## Aplicações consumidoras
+
+A versão 0.4.0 acrescenta consumidores em `applications/`, fora de `src/mineflow`. A configuração e as regras de métricas, análise estática e revisão humana permanecem nas aplicações. A biblioteca mantém seus contratos independentes. Consulte a [matriz de reuso](reuse-demonstration.md).

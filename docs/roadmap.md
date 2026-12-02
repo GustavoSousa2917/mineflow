@@ -12,8 +12,8 @@
 | 0.1.0 · MVP local | Consolidado com API, exemplos, documentação e distribuição local em wheel e sdist. |
 | 0.2.0 · GitHub REST | Implementados cliente HTTPS, autenticação opcional, paginação, retries, coletores especializados e enriquecimento de commits. |
 | 0.3.0 · mineração avançada | Implementados endpoints autorizados, composição, evidências documentais e temporais e histórico local por primeiros pais. |
-| v0.4 | Transformações adicionais e novas capacidades de relacionamento. |
-| v0.5 | Exemplos de aplicações consumidoras e integração com a pesquisa externa. |
+| 0.4.0 · aplicações de reuso | Cinco aplicações descritivas e um pipeline científico independente com demonstrações offline. |
+| v0.5 | Operação científica real após aprovação dos critérios e da revisão humana. |
 | v1.0 | Consolidação da API, documentação e distribuição. |
 
 ## Backlog e histórias de usuário
