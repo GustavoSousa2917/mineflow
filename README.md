@@ -8,7 +8,7 @@ A proposta é coletar, filtrar, normalizar, relacionar, transformar e exportar r
 
 ## Estado atual
 
-A versão **0.3.0** mantém o MVP local e a integração GitHub REST e acrescenta rotas autorizadas, composição de evidências, consultas temporais e histórico Git. A fachada `Miner` compõe provedores e coletores, filtra registros, aplica enriquecimentos sob demanda, projeta campos e devolve resultados e manifestos exportáveis em JSON e CSV.
+A versão **0.4.0** mantém o MVP local e a integração GitHub REST, incluindo rotas autorizadas, composição de evidências, consultas temporais e histórico Git. Seis aplicações consumidoras demonstram o reuso dessas capacidades. A fachada `Miner` compõe provedores e coletores, filtra registros, aplica enriquecimentos sob demanda, projeta campos e devolve resultados e manifestos exportáveis em JSON e CSV.
 
 ## Instalação e verificação
 
@@ -154,3 +154,7 @@ A pesquisa **Quando os padrões de projeto são introduzidos? Um Estudo de Refat
 - [Decisão sobre exportação e publicação](docs/decisions/0005-export-publication.md)
 - [Decisão sobre a integração GitHub](docs/decisions/0006-github-rest.md)
 - [Licença MIT](LICENSE)
+
+## Aplicações consumidoras
+
+As aplicações e a demonstração offline ficam em [applications](applications/README.md). A [matriz de reuso](docs/reuse-demonstration.md) mostra o que cada consumidor reutiliza e quais regras mantém em seu próprio domínio. A aplicação científica auxilia a investigação e a revisão humana, sem apresentar resultados empíricos.

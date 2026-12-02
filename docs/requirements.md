@@ -16,7 +16,7 @@ P0 cobre a fundação, o núcleo e a primeira entrega funcional, conforme o esta
 | RF-08 | P2 | Planejado | Ampliar as transformações sobre registros. |
 | RF-09 | P2 | Planejado v0.3+ | Permitir adaptadores adicionais, como GitLab e Bitbucket. |
 | RF-10 | P2 | Implementado v0.3 | Associar registros, preservar origem das evidências e consultar histórico local por primeiros pais. |
-| RF-11 | P3 | Planejado v0.5 | Demonstrar o uso da API por uma aplicação científica externa. |
+| RF-11 | P3 | Implementado v0.4 | Demonstrar o uso da API por uma aplicação científica externa com dados sintéticos. |
 | RF-12 | P0 | Implementado no núcleo | Injetar provedores e registrar coletores por instância, coletar um recurso ou um lote e gerar um manifesto por solicitação. |
 | RF-13 | P0 | Implementado no núcleo | Projetar campos de primeiro nível e distinguir resultados completos, vazios, parciais e com falha. |
 | RF-14 | P0 | Implementado v0.1 | Filtrar registros com operadores genéricos, incluindo prefixo do assunto, e registrar as contagens de examinados, aceitos e descartados. |
@@ -24,6 +24,7 @@ P0 cobre a fundação, o núcleo e a primeira entrega funcional, conforme o esta
 | RF-16 | P0 | Implementado v0.1 | Recuperar texto anterior e posterior dos blobs associados às mudanças selecionadas, com identificação de estados, limites e proveniência. |
 | RF-17 | P2 | Implementado v0.3 em coleta genérica | Consultar metadados do repositório e lista de contribuidores via rotas explicitamente autorizadas. |
 | RF-18 | P2 | Implementado v0.3 | Comparar instantes por intervalo e aplicar observações longitudinais definidas pelo consumidor. |
+| RF-19 | P3 | Implementado v0.4 | Demonstrar o reuso da MineFlow em cinco aplicações com CLI e exportação. |
 
 ## Requisitos não funcionais
 
