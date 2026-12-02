@@ -1,6 +1,6 @@
 # Arquitetura
 
-A versão 0.1.0 implementa a fachada, o núcleo de coleta e a coleta básica de commits do Git local. Fontes remotas, filtros, enriquecimento e exportação fazem parte do [roadmap](roadmap.md).
+A versão 0.1.0 implementa a fachada, o núcleo de coleta e a coleta básica de commits do Git local e a filtragem de registros. Fontes remotas, enriquecimento e exportação fazem parte do [roadmap](roadmap.md).
 
 ## Responsabilidades
 
@@ -12,7 +12,8 @@ A versão 0.1.0 implementa a fachada, o núcleo de coleta e a coleta básica de 
 | `LocalGitProvider` | Adapta o Git CLI para resolução de revisões e leitura de objetos de commit. |
 | `CommitCollector` | Normaliza objetos de commit em registros MineFlow. |
 | `Collector` | Obtém dados com uma capacidade apropriada do provedor e produz registros normalizados. |
-| `CollectionRequest` e `CollectionContext` | Representam o recurso e os campos selecionados pelo usuário, e o repositório e revisão entregues ao coletor. |
+| Motor de filtros | Valida expressões declarativas e avalia predicados sobre registros de qualquer coletor. |
+| `CollectionRequest` e `CollectionContext` | Representam o recurso, os campos e o filtro selecionados pelo usuário, e o repositório e revisão entregues ao coletor. |
 | `CollectionResult` e `ExecutionManifest` | Expõem os registros aceitos e os dados que descrevem a execução. |
 | Aplicação consumidora | Escolhe e injeta extensões e interpreta os registros de acordo com seu domínio. |
 
@@ -25,6 +26,7 @@ flowchart LR
     Commits[CommitCollector] -. satisfaz .-> Contracts
     Commits -->|capacidade de ler objetos| LocalGit
     LocalGit --> CLI[Git CLI]
+    Miner --> Filters[Motor de filtros]
     Miner --> Result[Resultado e manifesto]
 ```
 
@@ -33,6 +35,7 @@ flowchart LR
 - `Provider` e `Collector` são protocolos estruturais de `typing.Protocol`. Implementações podem satisfazê-los sem herança. A fachada verifica os atributos essenciais em tempo de execução. O contrato do provedor expõe `name` e `resolve(repository)`. Operações de leitura específicas são definidas pela integração. O coletor pode verificar a capacidade de que precisa e deve usar a revisão do contexto quando a fonte permitir leitura por revisão.
 - `Collector.collect(context, provider)` retorna um iterável de mapeamentos com chaves de texto. O coletor sinaliza interrupções operacionais esperadas com `OperationalError`. A fachada consome os registros um a um. A versão atual materializa todos os resultados em memória para permitir consultas repetidas, o que limita o volume que cabe em uma chamada. O contrato iterável mantém aberta a possibilidade de uma API de streaming futura. Cada registro aceito tem uma cópia superficial de somente leitura. Valores internos conservam suas referências originais.
 - `Miner.collect(request)` aceita o nome exato do recurso ou uma `CollectionRequest`. `collect_many(requests)` valida o lote inteiro antes de acessar a fonte e devolve uma tupla na ordem recebida, com entradas repetidas preservadas. Um lote vazio devolve uma tupla vazia sem consultar a fonte. Colisões no registro geram `ConfigurationError`. Solicitações inválidas geram `InvalidRequestError`, com `UnknownResourceError` para recursos sem coletor. Todas derivam de `MineFlowError`.
+- `CollectionRequest.filters` aceita uma expressão declarativa validada e copiada ou um predicado Python. A filtragem ocorre antes da projeção, e o manifesto distingue registros examinados, aceitos e descartados. Consulte a [semântica dos filtros](filters.md).
 - `CollectionRequest.fields` seleciona chaves de primeiro nível. `None` preserva todos os campos. A seleção explícita preserva a ordem da primeira ocorrência de cada campo, omite campos ausentes e mantém valores presentes iguais a `None`. Uma lista vazia produz um mapeamento vazio por registro coletado, sem alterar a contagem.
 - Cada manifesto tem um `execution_id` UUID v4 distinto, inclusive em lotes com recursos repetidos. Registra a fonte, o repositório, a revisão repassada ao coletor, a versão da biblioteca, a solicitação normalizada, os horários UTC, a quantidade e o estado. O horário inicial é compartilhado pelo lote e inclui a resolução. O término é registrado por solicitação.
 - Um provedor que também satisfaz `ContextProvider` pode devolver `CollectionContext` com códigos públicos de limitação. O núcleo preserva o identificador público de repositório e inclui esses códigos no manifesto. Provedores existentes continuam usando `resolve(repository)`.
@@ -90,6 +93,7 @@ classDiagram
     class CollectionRequest {
         +resource
         +fields
+        +filters
     }
     class ContextProvider {
         <<interface>>
@@ -114,6 +118,9 @@ classDiagram
         +revision
         +failure
         +limitations
+        +examined_count
+        +accepted_count
+        +discarded_count
     }
     Provider <|-- ContextProvider
     ContextProvider <|.. LocalGitProvider
@@ -146,7 +153,8 @@ sequenceDiagram
         Git-->>Provider: objetos com tamanho explícito
         Provider-->>Collector: objetos de commit
         Collector-->>Miner: registros normalizados
-        Miner->>Miner: projetar campos e montar manifesto
+        Miner->>Miner: filtrar e projetar os aceitos
+        Miner->>Miner: montar manifesto com as contagens
     else HEAD não nascido
         Provider-->>Miner: contexto sem revisão
         Miner->>Collector: collect(contexto, provedor)
@@ -159,4 +167,4 @@ sequenceDiagram
 
 ## Padrões e mecanismos
 
-`Miner` aplica o padrão estrutural GoF Facade. A arquitetura modular segue a ideia de portas e adaptadores. O registro por instância associa nomes a coletores, e a injeção de dependências compõe as extensões. `Protocol` e a iteração sobre `Iterable` são mecanismos de Python. `LocalGitProvider` aplica o padrão estrutural GoF Adapter ao traduzir comandos e falhas do Git para os contratos da biblioteca. As estratégias de filtragem pertencem a etapas futuras.
+`Miner` aplica o padrão estrutural GoF Facade. A arquitetura modular segue a ideia de portas e adaptadores. O registro por instância associa nomes a coletores, e a injeção de dependências compõe as extensões. `Protocol` e a iteração sobre `Iterable` são mecanismos de Python. `LocalGitProvider` aplica o padrão estrutural GoF Adapter ao traduzir comandos e falhas do Git para os contratos da biblioteca. A escolha entre expressão declarativa e predicado injetado usa composição.

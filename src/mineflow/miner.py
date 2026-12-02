@@ -1,10 +1,13 @@
 """Public facade for collecting resources from an injected provider."""
 
-from collections.abc import Iterable, Mapping
+from collections.abc import Iterable, Iterator, Mapping
+from contextlib import closing
+from dataclasses import replace
 from datetime import datetime, timezone
 from types import MappingProxyType
 from uuid import uuid4
 
+from ._identifiers import _is_public_identifier
 from ._version import __version__
 from .contracts import Collector, ContextProvider, Provider
 from .errors import (
@@ -13,6 +16,7 @@ from .errors import (
     OperationalError,
     UnknownResourceError,
 )
+from .filters import _matches
 from .models import (
     CollectionContext,
     CollectionFailure,
@@ -20,7 +24,6 @@ from .models import (
     CollectionResult,
     CollectionStatus,
     ExecutionManifest,
-    _is_public_identifier,
 )
 
 
@@ -142,25 +145,53 @@ class Miner:
         ):
             limitations += ("revision_unavailable",)
         records: list[Mapping[str, object]] = []
+        discarded = 0
+        filters = request.filters
+        if callable(filters):
+            limitations = (*limitations, "custom_filter")
+            request = replace(request, filters=None)
         if failure is None:
             fields = request.fields
-            try:
-                for record in collector.collect(context, self._provider):
-                    if not isinstance(record, Mapping) or any(
-                        not isinstance(key, str) for key in record
-                    ):
-                        raise TypeError(
-                            "Collector records must be mappings with string keys."
-                        )
-                    if fields is None:
-                        projected = dict(record)
-                    else:
-                        projected = {
-                            field: record[field] for field in fields if field in record
-                        }
+            source = _collect(collector, context, self._provider)
+            with closing(source):
+                while True:
+                    try:
+                        record = next(source)
+                    except StopIteration:
+                        break
+                    except OperationalError as error:
+                        failure = CollectionFailure("collect", type(error).__name__)
+                        break
+                    try:
+                        if not isinstance(record, Mapping) or any(
+                            not isinstance(key, str) for key in record
+                        ):
+                            raise TypeError(
+                                "Collector records must be mappings with string keys."
+                            )
+                    except OperationalError as error:
+                        failure = CollectionFailure("collect", type(error).__name__)
+                        break
+                    if callable(filters) and not _matches(filters, record):
+                        discarded += 1
+                        continue
+                    try:
+                        if filters is not None and not callable(filters):
+                            if not _matches(filters, record):
+                                discarded += 1
+                                continue
+                        if fields is None:
+                            projected = dict(record)
+                        else:
+                            projected = {
+                                field: record[field]
+                                for field in fields
+                                if field in record
+                            }
+                    except OperationalError as error:
+                        failure = CollectionFailure("collect", type(error).__name__)
+                        break
                     records.append(MappingProxyType(projected))
-            except OperationalError as error:
-                failure = CollectionFailure("collect", type(error).__name__)
 
         if failure is not None:
             status = CollectionStatus.PARTIAL if records else CollectionStatus.FAILED
@@ -179,5 +210,13 @@ class Miner:
             record_count=len(records),
             failure=failure,
             limitations=limitations,
+            discarded_count=discarded,
         )
         return CollectionResult(tuple(records), manifest)
+
+
+def _collect(
+    collector: Collector, context: CollectionContext, provider: Provider
+) -> Iterator[Mapping[str, object]]:
+    # Defer starting the collector until the source-error boundary.
+    yield from collector.collect(context, provider)
