@@ -4,26 +4,12 @@ from collections.abc import Mapping, Sequence
 from dataclasses import dataclass
 from datetime import datetime
 from enum import Enum
-from typing import Literal, TypeGuard
-from urllib.parse import urlsplit
+from typing import Literal
 from uuid import UUID
 
+from ._identifiers import _is_public_identifier
 from .errors import InvalidRequestError
-
-
-def _is_public_identifier(value: object) -> TypeGuard[str]:
-    if not isinstance(value, str) or not value.strip():
-        return False
-    candidate = value.strip()
-    if "://" not in candidate and not candidate.startswith("//"):
-        return True
-    try:
-        url = urlsplit(candidate)
-    except ValueError:
-        return False
-    if not url.netloc and url.scheme != "file":
-        return False
-    return "@" not in url.netloc and "?" not in candidate and "#" not in candidate
+from .filters import RecordFilter, _normalize
 
 
 class CollectionStatus(str, Enum):
@@ -37,10 +23,15 @@ class CollectionStatus(str, Enum):
 class CollectionRequest:
     resource: str
     fields: Sequence[str] | None = None
+    filters: RecordFilter | None = None
 
     def __post_init__(self) -> None:
         if not _is_public_identifier(self.resource):
             raise InvalidRequestError("Resource must be a non-empty public identifier.")
+        if self.filters is not None and (
+            isinstance(self.filters, Mapping) or not callable(self.filters)
+        ):
+            object.__setattr__(self, "filters", _normalize(self.filters))
         if self.fields is None:
             return
         if not isinstance(self.fields, Sequence) or isinstance(
@@ -82,6 +73,15 @@ class ExecutionManifest:
     record_count: int
     failure: CollectionFailure | None
     limitations: tuple[str, ...]
+    discarded_count: int = 0
+
+    @property
+    def accepted_count(self) -> int:
+        return self.record_count
+
+    @property
+    def examined_count(self) -> int:
+        return self.accepted_count + self.discarded_count
 
 
 @dataclass(frozen=True)

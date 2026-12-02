@@ -9,6 +9,7 @@ from .errors import (
     OperationalError,
     UnknownResourceError,
 )
+from .filters import RecordFilter
 from .miner import Miner
 from .models import (
     CollectionContext,
@@ -34,6 +35,7 @@ __all__ = [
     "Miner",
     "OperationalError",
     "Provider",
+    "RecordFilter",
     "UnknownResourceError",
     "__version__",
 ]

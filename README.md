@@ -8,9 +8,9 @@ A proposta é coletar, filtrar, normalizar, relacionar, transformar e exportar r
 
 ## Estado atual
 
-A versão **0.1.0** disponibiliza o núcleo de coleta para Python 3.10 ou superior e a coleta básica de commits de repositórios Git locais. A fachada `Miner` recebe provedores e coletores fornecidos pelo consumidor. O núcleo coleta um recurso ou um lote, projeta campos e devolve registros acompanhados de manifestos, inclusive quando a coleta termina vazia, parcial ou com falha.
+A versão **0.1.0** disponibiliza o núcleo de coleta para Python 3.10 ou superior e a coleta básica de commits de repositórios Git locais. A fachada `Miner` recebe provedores e coletores fornecidos pelo consumidor. O núcleo coleta um recurso ou um lote, aplica filtros antes de projetar campos e devolve registros acompanhados de manifestos, inclusive quando a coleta termina vazia, parcial ou com falha.
 
-GitHub, filtros, enriquecimento, diferenças e exportação permanecem no [roadmap](docs/roadmap.md).
+GitHub, enriquecimento, diferenças e exportação permanecem no [roadmap](docs/roadmap.md).
 
 ## Instalação e verificação
 
@@ -42,9 +42,17 @@ from mineflow.providers import LocalGitProvider
 
 provider = LocalGitProvider("/caminho/do/repositorio", ref="main", timeout=30)
 miner = Miner("meu-repositorio", provider, collectors={"commits": CommitCollector()})
-result = miner.collect(CollectionRequest("commits", fields=["sha", "subject"]))
+result = miner.collect(
+    CollectionRequest(
+        "commits",
+        fields=["sha", "subject"],
+        filters={"op": "startswith", "field": "subject", "value": "refactor:"},
+    )
+)
 print(result.status.value, result.manifest.revision, result.manifest.record_count)
 ```
+
+O exemplo acima seleciona candidatos pelo prefixo do assunto. O manifesto distingue quantos registros foram examinados, aceitos e descartados. Consulte o [guia de filtros](docs/filters.md) para composição, operadores temporais e funções personalizadas.
 
 O caminho é fornecido ao provedor, e o identificador público fornecido a `Miner` aparece no manifesto. Use um nome sem dados sensíveis. O timeout é aplicado a cada subprocesso Git. Consulte a [arquitetura](docs/architecture.md) para os campos, a ordem topológica, a semântica de revisão e o tratamento de históricos shallow.
 
@@ -81,7 +89,7 @@ from mineflow import Miner
 miner = Miner(repository="angular/angular", source="github")
 result = miner.collect(
     "commits",
-    filters={"prefix": "refactor:"},
+    filters={"op": "startswith", "field": "subject", "value": "refactor:"},
     include=["diff", "changed_files"],
 )
 result.export("results.json")
@@ -90,6 +98,7 @@ result.export("results.json")
 A pesquisa **Quando os padrões de projeto são introduzidos? Um Estudo de Refatorações em Projetos Open Source** será conduzida por uma aplicação consumidora independente. As regras de evidência e de interpretação científica pertencem a essa aplicação.
 
 - [Requisitos e prioridades](docs/requirements.md)
+- [Filtros](docs/filters.md)
 - [Arquitetura e contratos](docs/architecture.md)
 - [Roadmap, histórias e critérios de aceitação](docs/roadmap.md)
 - [Decisão arquitetural inicial](docs/decisions/0001-architecture.md)
