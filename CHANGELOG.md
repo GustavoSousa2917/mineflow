@@ -1,17 +1,14 @@
 # Histórico de mudanças
 
+## Organização do repositório
+
+- A árvore e a distribuição fonte concentram-se na biblioteca. As aplicações, suas suítes e os materiais acadêmicos foram preservados separadamente.
+
 ## 1.0.0
 
 - Consolidação da API pública e da documentação de instalação, integração e limites.
-- Auditoria acadêmica com evidências rastreáveis, métricas reproduzíveis e roteiro de apresentação offline.
-- Validação do wheel e do sdist em ambientes limpos e verificação das seis demonstrações sintéticas.
-
-## 0.4.0
-
-- Cinco aplicações consumidoras para commits, churn, issues, releases e rastreabilidade.
-- Aplicação científica independente com triagem estática de Observer em Python, revisão humana, evidências documentais e observações longitudinais.
-- Demonstração offline reproduzível, guias de execução e matriz de componentes reutilizados.
-- Distribuição fonte com aplicações e testes. O wheel continua restrito à biblioteca.
+- Validação local de wheel e sdist em ambientes limpos.
+- Correção da paginação de issues quando o GitHub fornece cursor de avanço junto do número da página.
 
 ## 0.3.0
 

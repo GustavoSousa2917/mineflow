@@ -282,9 +282,7 @@ flowchart TD
 
 `Miner.from_git` e `Miner.from_github` compõem as implementações oficiais por instância. Os contratos e a execução da fachada continuam genéricos. Composição e observações trabalham sobre resultados e conservam seus manifestos. O histórico fixa os dois extremos e reutiliza a coleta de commits e os enriquecimentos. Consulte o [ADR de mineração avançada](decisions/0007-advanced-mining.md).
 
-## Aplicações consumidoras
-
-As aplicações consumidoras ficam em `applications/`, fora de `src/mineflow`. A configuração e as regras de métricas, análise estática e revisão humana permanecem nas aplicações. A biblioteca mantém seus contratos independentes. Consulte a [matriz de reuso](reuse-demonstration.md).
+## Organização dos módulos
 
 
 | Módulos | Dependências relevantes |
@@ -293,4 +291,4 @@ As aplicações consumidoras ficam em `applications/`, fora de `src/mineflow`. A
 | `providers/`, `collectors/`, `enrichers/`, `http/` | Tradução do Git CLI e de GitHub REST, além de operações concretas de leitura. |
 | `evidence.py`, `history.py` | Composição sobre resultados e consulta de histórico com o adaptador Git local. |
 | `exporters/` | Serialização e publicação de resultados. |
-| `applications/` | Consumidores da API pública. A biblioteca pode ser instalada e usada de forma independente. |
+| `examples/` | Integrações sintéticas ou de leitura que usam a API pública. |

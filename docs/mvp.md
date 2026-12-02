@@ -64,7 +64,7 @@ print(result.export(output / "commits.csv", exporter=CSVExporter(mode="interchan
 
 ## Distribuição local
 
-Instale a ferramenta `build` em um ambiente de desenvolvimento ou de empacotamento. O comando seguinte gera wheel e sdist em `dist/`.
+Instale a ferramenta `build` em um ambiente de desenvolvimento ou de empacotamento. O comando seguinte gera wheel e sdist em `dist/` para validação local.
 
 ```bash
 python -m build
@@ -73,7 +73,7 @@ python -m venv .venv-consumo
 .venv-consumo/bin/python -m pip check
 ```
 
-O sdist inclui documentação, exemplos, testes, fixtures de integração e as aplicações demonstrativas. O wheel distribui apenas a biblioteca. Pode ser instalado com `pip install dist/mineflow-1.0.0.tar.gz` em outro ambiente. A etapa de build da distribuição fonte requer o backend declarado em `pyproject.toml`. As ferramentas de empacotamento são separadas das dependências de execução.
+O sdist inclui a biblioteca, documentação técnica, exemplos, testes da biblioteca e fixtures de integração. O wheel distribui apenas a biblioteca. Pode ser instalado com `pip install dist/mineflow-1.0.0.tar.gz` em outro ambiente. A etapa de build da distribuição fonte requer o backend declarado em `pyproject.toml`. As ferramentas de empacotamento são separadas das dependências de execução.
 
 ## Limites
 
