@@ -8,12 +8,12 @@ P0 cobre a fundação, o núcleo e a primeira entrega funcional, conforme o esta
 | --- | --- | --- | --- |
 | RF-01 | P0 | Fundação | Instalar e importar `mineflow` e consultar a versão do pacote. |
 | RF-02 | P0 | Implementado v0.1 | Coletar commits alcançáveis de uma revisão Git local via `Miner`, em ordem topológica, e sinalizar históricos shallow. |
-| RF-03 | P0 | Planejado v0.1 | Incluir diferenças e arquivos modificados sob solicitação. |
+| RF-03 | P0 | Implementado v0.1 | Enriquecer registros aceitos sob solicitação e registrar base, política, limites e falhas de diff e arquivos modificados. |
 | RF-04 | P0 | Planejado v0.1 | Exportar registros em JSON e CSV e integrar o manifesto de execução à exportação. |
 | RF-05 | P1 | Planejado v0.2 | Coletar dados de GitHub com autenticação, paginação, retry limitado e indicação explícita de resultados parciais. |
 | RF-06 | P1 | Planejado v0.2 | Disponibilizar coletores para commits, issues, pull requests, repositórios, contribuidores, branches, tags e releases. |
 | RF-07 | P2 | Planejado v0.3 | Coletar endpoints autorizados pelo provedor. |
-| RF-08 | P2 | Planejado v0.3 | Enriquecer e transformar registros. |
+| RF-08 | P2 | Planejado v0.3 | Transformar registros. |
 | RF-09 | P2 | Planejado v0.3+ | Permitir adaptadores adicionais, como GitLab e Bitbucket. |
 | RF-10 | P2 | Planejado v0.4 | Relacionar registros e consultar revisões anteriores e posteriores. |
 | RF-11 | P3 | Planejado v0.5 | Demonstrar o uso da API por uma aplicação científica externa. |

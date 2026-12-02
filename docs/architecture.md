@@ -1,6 +1,6 @@
 # Arquitetura
 
-A versão 0.1.0 implementa a fachada, o núcleo de coleta e a coleta básica de commits do Git local e a filtragem de registros. Fontes remotas, enriquecimento e exportação fazem parte do [roadmap](roadmap.md).
+A versão 0.1.0 implementa a fachada, o núcleo de coleta e a coleta básica de commits do Git local e a filtragem e o enriquecimento sob demanda. Fontes remotas e exportação fazem parte do [roadmap](roadmap.md).
 
 ## Responsabilidades
 
@@ -12,6 +12,8 @@ A versão 0.1.0 implementa a fachada, o núcleo de coleta e a coleta básica de 
 | `LocalGitProvider` | Adapta o Git CLI para resolução de revisões e leitura de objetos de commit. |
 | `CommitCollector` | Normaliza objetos de commit em registros MineFlow. |
 | `Collector` | Obtém dados com uma capacidade apropriada do provedor e produz registros normalizados. |
+| `Enricher` | Acrescenta campos explicitamente solicitados aos registros que passaram pelo filtro. |
+| `CommitEnricher` | Produz patch ou arquivos modificados a partir de objetos Git fixados. |
 | Motor de filtros | Valida expressões declarativas e avalia predicados sobre registros de qualquer coletor. |
 | `CollectionRequest` e `CollectionContext` | Representam o recurso, os campos e o filtro selecionados pelo usuário, e o repositório e revisão entregues ao coletor. |
 | `CollectionResult` e `ExecutionManifest` | Expõem os registros aceitos e os dados que descrevem a execução. |
@@ -21,10 +23,12 @@ A versão 0.1.0 implementa a fachada, o núcleo de coleta e a coleta básica de 
 flowchart LR
     Consumer[Aplicação consumidora] --> Miner["Fachada · Miner"]
     Miner --> Registry["Registro por instância"]
-    Miner --> Contracts["Contratos · Provider e Collector"]
+    Miner --> Contracts["Contratos · Provider, Collector e Enricher"]
     LocalGit[LocalGitProvider] -. satisfaz .-> Contracts
     Commits[CommitCollector] -. satisfaz .-> Contracts
     Commits -->|capacidade de ler objetos| LocalGit
+    Enrich[CommitEnricher] -. satisfaz .-> Contracts
+    Enrich -->|comparação entre objetos| LocalGit
     LocalGit --> CLI[Git CLI]
     Miner --> Filters[Motor de filtros]
     Miner --> Result[Resultado e manifesto]
@@ -36,6 +40,7 @@ flowchart LR
 - `Collector.collect(context, provider)` retorna um iterável de mapeamentos com chaves de texto. O coletor sinaliza interrupções operacionais esperadas com `OperationalError`. A fachada consome os registros um a um. A versão atual materializa todos os resultados em memória para permitir consultas repetidas, o que limita o volume que cabe em uma chamada. O contrato iterável mantém aberta a possibilidade de uma API de streaming futura. Cada registro aceito tem uma cópia superficial de somente leitura. Valores internos conservam suas referências originais.
 - `Miner.collect(request)` aceita o nome exato do recurso ou uma `CollectionRequest`. `collect_many(requests)` valida o lote inteiro antes de acessar a fonte e devolve uma tupla na ordem recebida, com entradas repetidas preservadas. Um lote vazio devolve uma tupla vazia sem consultar a fonte. Colisões no registro geram `ConfigurationError`. Solicitações inválidas geram `InvalidRequestError`, com `UnknownResourceError` para recursos sem coletor. Todas derivam de `MineFlowError`.
 - `CollectionRequest.filters` aceita uma expressão declarativa validada e copiada ou um predicado Python. A filtragem ocorre antes da projeção, e o manifesto distingue registros examinados, aceitos e descartados. Consulte a [semântica dos filtros](filters.md).
+- `CollectionRequest.include` escolhe enriquecimentos registrados por recurso. O núcleo enriquece apenas registros aceitos, antes de projetar campos. O manifesto guarda tentativas e limites, sem incluir os payloads. [Políticas de enriquecimento](enrichment.md)
 - `CollectionRequest.fields` seleciona chaves de primeiro nível. `None` preserva todos os campos. A seleção explícita preserva a ordem da primeira ocorrência de cada campo, omite campos ausentes e mantém valores presentes iguais a `None`. Uma lista vazia produz um mapeamento vazio por registro coletado, sem alterar a contagem.
 - Cada manifesto tem um `execution_id` UUID v4 distinto, inclusive em lotes com recursos repetidos. Registra a fonte, o repositório, a revisão repassada ao coletor, a versão da biblioteca, a solicitação normalizada, os horários UTC, a quantidade e o estado. O horário inicial é compartilhado pelo lote e inclui a resolução. O término é registrado por solicitação.
 - Um provedor que também satisfaz `ContextProvider` pode devolver `CollectionContext` com códigos públicos de limitação. O núcleo preserva o identificador público de repositório e inclui esses códigos no manifesto. Provedores existentes continuam usando `resolve(repository)`.
@@ -44,9 +49,9 @@ flowchart LR
 
 | Estado | Condição |
 | --- | --- |
-| `COMPLETE` | A coleta terminou e aceitou pelo menos um registro. |
+| `COMPLETE` | A coleta terminou com registros e todos os enriquecimentos solicitados foram concluídos. |
 | `EMPTY` | A coleta terminou com sucesso e nenhum registro foi aceito. |
-| `PARTIAL` | A coleta foi interrompida após aceitar ao menos um registro. |
+| `PARTIAL` | Uma falha operacional interrompeu a coleta após registros aceitos ou deixou algum enriquecimento indisponível. |
 | `FAILED` | A resolução da revisão falhou ou o coletor foi interrompido antes de aceitar registros. |
 
 Configuração inválida gera `ConfigurationError`. Solicitações inválidas geram `InvalidRequestError` antes do acesso à fonte. Provedores e coletores devem traduzir falhas operacionais esperadas em `OperationalError`. A fachada registra somente a etapa e a classe dessa exceção, sem mensagem ou causa. Uma falha operacional de resolução afeta todo o lote. Uma falha operacional de coleta afeta sua solicitação, preserva os registros aceitos e permite continuar com as demais. Exceções fora de `OperationalError`, violações de contrato e interrupções de processo propagam e encerram a chamada, sem retornar o lote.
@@ -78,6 +83,7 @@ Os testes de integração usam repositórios temporários e são marcados como s
 classDiagram
     class Miner {
         +register_collector(resource, collector)
+        +register_enricher(resource, names, enricher)
         +collect(request) CollectionResult
         +collect_many(requests) tuple
     }
@@ -94,7 +100,13 @@ classDiagram
         +resource
         +fields
         +filters
+        +include
     }
+    class Enricher {
+        <<interface>>
+        +enrich(context, provider, record, include)
+    }
+    class CommitEnricher
     class ContextProvider {
         <<interface>>
         +resolve_context(repository)
@@ -121,12 +133,17 @@ classDiagram
         +examined_count
         +accepted_count
         +discarded_count
+        +enrichment_attempts
+        +enriched_count
     }
     Provider <|-- ContextProvider
     ContextProvider <|.. LocalGitProvider
     Collector <|.. CommitCollector
     Miner --> Provider
     Miner --> Collector : registro
+    Miner --> Enricher : registro
+    Enricher <|.. CommitEnricher
+    CommitEnricher ..> LocalGitProvider
     Miner ..> CollectionRequest
     Miner ..> CollectionResult
     Collector ..> CollectionContext
@@ -141,6 +158,7 @@ sequenceDiagram
     participant Miner
     participant Provider as LocalGitProvider
     participant Collector as CommitCollector
+    participant Enricher as CommitEnricher
     participant Git as Git CLI
     Consumer->>Miner: collect(commits)
     Miner->>Provider: resolve_context(identificador público)
@@ -153,7 +171,14 @@ sequenceDiagram
         Git-->>Provider: objetos com tamanho explícito
         Provider-->>Collector: objetos de commit
         Collector-->>Miner: registros normalizados
-        Miner->>Miner: filtrar e projetar os aceitos
+        Miner->>Miner: filtrar registros básicos
+        opt registro aceito com enriquecimento solicitado
+            Miner->>Enricher: enriquecer registro
+            Enricher->>Provider: preparar e ler a comparação fixada
+            Provider->>Git: diff-tree em área isolada
+            Enricher-->>Miner: valores e proveniência
+        end
+        Miner->>Miner: projetar campos
         Miner->>Miner: montar manifesto com as contagens
     else HEAD não nascido
         Provider-->>Miner: contexto sem revisão

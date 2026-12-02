@@ -1,9 +1,10 @@
 """Public models for collecting records and inspecting the outcome."""
 
 from collections.abc import Mapping, Sequence
-from dataclasses import dataclass
+from dataclasses import dataclass, field
 from datetime import datetime
 from enum import Enum
+from types import MappingProxyType
 from typing import Literal
 from uuid import UUID
 
@@ -24,6 +25,7 @@ class CollectionRequest:
     resource: str
     fields: Sequence[str] | None = None
     filters: RecordFilter | None = None
+    include: Sequence[str] = ()
 
     def __post_init__(self) -> None:
         if not _is_public_identifier(self.resource):
@@ -32,6 +34,18 @@ class CollectionRequest:
             isinstance(self.filters, Mapping) or not callable(self.filters)
         ):
             object.__setattr__(self, "filters", _normalize(self.filters))
+        if not isinstance(self.include, Sequence) or isinstance(
+            self.include, (str, bytes, bytearray)
+        ):
+            raise InvalidRequestError("Enrichment names must be a sequence.")
+        names = tuple(self.include)
+        if any(
+            type(name) is not str or not _is_public_identifier(name) for name in names
+        ):
+            raise InvalidRequestError("Enrichment names must be public identifiers.")
+        if len(set(names)) != len(names):
+            raise InvalidRequestError("Duplicate enrichment names.")
+        object.__setattr__(self, "include", names)
         if self.fields is None:
             return
         if not isinstance(self.fields, Sequence) or isinstance(
@@ -53,8 +67,31 @@ class CollectionContext:
 
 @dataclass(frozen=True)
 class CollectionFailure:
-    stage: Literal["resolve", "collect"]
+    stage: Literal["resolve", "collect", "enrich"]
     error_type: str
+
+
+@dataclass(frozen=True)
+class Enrichment:
+    """A field value and its public provenance, or an unavailability reason."""
+
+    value: object = None
+    policy: str | None = None
+    reference: str | None = None
+    base: str | None = None
+    unavailable: str | None = None
+
+
+@dataclass(frozen=True)
+class EnrichmentAttempt:
+    """Provenance for one requested field, without its payload."""
+
+    record_index: int
+    name: str
+    policy: str | None
+    reference: str | None
+    base: str | None
+    unavailable: str | None
 
 
 @dataclass(frozen=True)
@@ -74,6 +111,19 @@ class ExecutionManifest:
     failure: CollectionFailure | None
     limitations: tuple[str, ...]
     discarded_count: int = 0
+    enrichment_attempts: tuple[EnrichmentAttempt, ...] = ()
+    enrichment_limits: Mapping[str, Mapping[str, int | float]] = field(
+        default_factory=lambda: MappingProxyType({})
+    )
+    enriched_count: int = 0
+
+    @property
+    def completed_enrichments(self) -> int:
+        return sum(attempt.unavailable is None for attempt in self.enrichment_attempts)
+
+    @property
+    def unavailable_enrichments(self) -> int:
+        return len(self.enrichment_attempts) - self.completed_enrichments
 
     @property
     def accepted_count(self) -> int:
