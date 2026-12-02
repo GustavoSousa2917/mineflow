@@ -3,16 +3,22 @@
 import math
 import os
 import re
+import selectors
 import shutil
 import subprocess
-from collections.abc import Iterator
+from collections.abc import Callable, Iterator
+from contextlib import contextmanager
 from io import BytesIO
 from pathlib import Path
+from tempfile import TemporaryDirectory
+from time import monotonic
 
 from ..errors import ConfigurationError, OperationalError
 from ..models import CollectionContext
 
 _OBJECT_ID = re.compile(rb"[0-9a-f]+")
+_OBJECT_DIRECTORY_STDOUT_BYTES = 65536
+_BASE_PROBE_STDOUT_BYTES = 1
 
 
 class GitUnavailableError(OperationalError):
@@ -33,6 +39,37 @@ class GitRevisionError(OperationalError):
 
 class GitHistoryError(OperationalError):
     """The reachable history or its object data could not be read."""
+
+
+class GitDiffError(OperationalError):
+    """Git could not compare the requested objects."""
+
+
+class GitOutputLimitError(OperationalError):
+    """A bounded Git command exceeded its stdout budget."""
+
+
+def _bounded_output(process: subprocess.Popen, limit: int, timeout: float) -> bytes:
+    """Read no more than limit + 1 bytes while sharing a deadline with wait()."""
+    deadline = monotonic() + timeout
+    assert process.stdout is not None
+    output = bytearray()
+    with selectors.DefaultSelector() as selector:
+        selector.register(process.stdout, selectors.EVENT_READ)
+        while True:
+            remaining = deadline - monotonic()
+            if remaining <= 0 or not selector.select(remaining):
+                raise GitTimeoutError("Git operation timed out.")
+            chunk = os.read(
+                process.stdout.fileno(), min(65536, limit - len(output) + 1)
+            )
+            if not chunk:
+                break
+            output.extend(chunk)
+            if len(output) > limit:
+                raise GitOutputLimitError("Git output exceeded its configured limit.")
+    process.wait(timeout=max(0, deadline - monotonic()))
+    return bytes(output)
 
 
 class LocalGitProvider:
@@ -58,7 +95,11 @@ class LocalGitProvider:
         error: OperationalError,
         missing_code: int | None = None,
         data: bytes | None = None,
+        max_output: int | None = None,
+        timeout: float | None = None,
+        object_directory: str | None = None,
     ) -> bytes | None:
+        timeout = self._timeout if timeout is None else timeout
         executable = shutil.which("git")
         if executable is None:
             raise GitUnavailableError("Git executable is unavailable.")
@@ -70,6 +111,7 @@ class LocalGitProvider:
         env.update(
             GIT_CONFIG_NOSYSTEM="1",
             GIT_CONFIG_GLOBAL=os.devnull,
+            GIT_ATTR_NOSYSTEM="1",
             GIT_OPTIONAL_LOCKS="0",
             GIT_TERMINAL_PROMPT="0",
             GIT_NO_REPLACE_OBJECTS="1",
@@ -77,6 +119,8 @@ class LocalGitProvider:
             GIT_NO_LAZY_FETCH="1",
             GIT_ALLOW_PROTOCOL="",
         )
+        if object_directory is not None:
+            env["GIT_OBJECT_DIRECTORY"] = object_directory
         try:
             with subprocess.Popen(
                 [executable, "-C", os.fspath(self._path), *args],
@@ -86,7 +130,10 @@ class LocalGitProvider:
                 stderr=subprocess.DEVNULL,
             ) as process:
                 try:
-                    stdout, _ = process.communicate(data, timeout=self._timeout)
+                    if max_output is None:
+                        stdout, _ = process.communicate(data, timeout=timeout)
+                    else:
+                        stdout = _bounded_output(process, max_output, timeout)
                 finally:
                     if process.poll() is None:
                         process.kill()
@@ -214,3 +261,134 @@ class LocalGitProvider:
             yield commit_id.decode("ascii"), payload
         if frames.read(1):
             raise history_error
+
+    def has_commit(self, oid: str, /, *, timeout: float) -> bool:
+        """Check that a full commit ID can be read locally."""
+        _validate_pair(oid, None)
+        result = self._git(
+            ["cat-file", "-e", oid + "^{commit}"],
+            error=GitDiffError("The comparison base could not be read."),
+            missing_code=128,
+            max_output=_BASE_PROBE_STDOUT_BYTES,
+            timeout=timeout,
+        )
+        return result is not None
+
+    @contextmanager
+    def commit_comparison(
+        self, oid: str, base: str | None, /, *, timeout: float
+    ) -> Iterator[Callable[[bool, int], bytes]]:
+        """Open an isolated, object-only comparison shared by the requested outputs."""
+        _validate_pair(oid, base)
+        error = GitDiffError("Git could not prepare the comparison.")
+        output = self._git(
+            ["rev-parse", "--path-format=absolute", "--git-path", "objects"],
+            error=error,
+            timeout=timeout,
+            max_output=_OBJECT_DIRECTORY_STDOUT_BYTES,
+        )
+        assert output is not None
+        object_directory = os.fsdecode(output.removesuffix(b"\n"))
+        if not output.endswith(b"\n") or not os.path.isabs(object_directory):
+            raise error
+        try:
+            temporary = TemporaryDirectory(prefix="mineflow-git-")
+        except OSError:
+            raise error from None
+        with temporary as directory:
+            git_dir = Path(directory)
+            try:
+                (git_dir / "refs").mkdir()
+                (git_dir / "HEAD").write_text(
+                    "ref: refs/heads/unused\n", encoding="ascii"
+                )
+                config = "[core]\n\tbare = true\n"
+                if len(oid) == 64:
+                    config += "\trepositoryformatversion = 1\n[extensions]\n\tobjectFormat = sha256\n"
+                else:
+                    config += "\trepositoryformatversion = 0\n"
+                (git_dir / "config").write_text(config, encoding="ascii")
+            except OSError:
+                raise error from None
+
+            def read(patch: bool, max_output: int) -> bytes:
+                return self._comparison_output(
+                    git_dir, object_directory, oid, base, patch, max_output, timeout
+                )
+
+            yield read
+
+    def _comparison_output(
+        self,
+        git_dir: Path,
+        object_directory: str,
+        oid: str,
+        base: str | None,
+        patch: bool,
+        max_output: int,
+        timeout: float,
+    ) -> bytes:
+        args = [
+            f"--git-dir={git_dir}",
+            "-c",
+            f"core.attributesFile={os.devnull}",
+            "-c",
+            "core.quotePath=true",
+            f"--attr-source={oid}",
+            "diff-tree",
+            "-r",
+            "--no-commit-id",
+            "--no-ext-diff",
+            "--no-textconv",
+            "--no-color",
+            "--no-relative",
+            "--ignore-submodules=none",
+            "--submodule=short",
+            "--find-renames=50%",
+            "--rename-empty",
+            "-l0",
+            "--diff-algorithm=myers",
+            "--no-indent-heuristic",
+        ]
+        if patch:
+            args.extend(
+                [
+                    "--patch",
+                    "--full-index",
+                    "--unified=3",
+                    "--inter-hunk-context=0",
+                    "--src-prefix=a/",
+                    "--dst-prefix=b/",
+                ]
+            )
+        else:
+            args.extend(["--raw", "--numstat", "-z", "--no-abbrev"])
+        if base is None:
+            args.append("--root")
+        else:
+            args.append(base)
+        args.extend([oid, "--"])
+        output = self._git(
+            args,
+            error=GitDiffError("Git could not read the comparison."),
+            max_output=max_output,
+            timeout=timeout,
+            object_directory=object_directory,
+        )
+        assert output is not None
+        return output
+
+
+def _validate_pair(oid: str, base: str | None) -> None:
+    if (
+        len(oid) not in (40, 64)
+        or not _OBJECT_ID.fullmatch(oid.encode("ascii", errors="replace"))
+        or (
+            base is not None
+            and (
+                len(base) != len(oid)
+                or not _OBJECT_ID.fullmatch(base.encode("ascii", errors="replace"))
+            )
+        )
+    ):
+        raise ValueError("Git comparison requires full hexadecimal object IDs.")

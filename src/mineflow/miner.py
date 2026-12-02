@@ -1,6 +1,6 @@
 """Public facade for collecting resources from an injected provider."""
 
-from collections.abc import Iterable, Iterator, Mapping
+from collections.abc import Iterable, Iterator, Mapping, Sequence
 from contextlib import closing
 from dataclasses import replace
 from datetime import datetime, timezone
@@ -9,7 +9,8 @@ from uuid import uuid4
 
 from ._identifiers import _is_public_identifier
 from ._version import __version__
-from .contracts import Collector, ContextProvider, Provider
+from .contracts import Collector, ContextProvider, Enricher, Provider
+from .enrichment import _enrich, _Enrichers, _Registration
 from .errors import (
     ConfigurationError,
     InvalidRequestError,
@@ -23,6 +24,7 @@ from .models import (
     CollectionRequest,
     CollectionResult,
     CollectionStatus,
+    EnrichmentAttempt,
     ExecutionManifest,
 )
 
@@ -50,6 +52,7 @@ class Miner:
         self._provider = provider
         self._provider_name = name
         self._collectors: dict[str, Collector] = {}
+        self._enrichers = _Enrichers()
         if collectors is not None:
             if not isinstance(collectors, Mapping):
                 raise ConfigurationError("Collectors must be a mapping.")
@@ -68,6 +71,12 @@ class Miner:
             raise ConfigurationError("Collector must expose collect().")
         self._collectors[resource] = collector
 
+    def register_enricher(
+        self, resource: str, names: str | Sequence[str], enricher: Enricher
+    ) -> None:
+        """Register one operation for one or more named fields of a resource."""
+        self._enrichers.register(resource, names, enricher, self._provider)
+
     def collect(self, request: CollectionRequest | str) -> CollectionResult:
         """Collect a registered resource and return its records and manifest."""
         return self.collect_many((request,))[0]
@@ -82,7 +91,7 @@ class Miner:
             iterator = iter(requests)
         except TypeError as error:
             raise InvalidRequestError("Expected an iterable of requests.") from error
-        plan: list[tuple[CollectionRequest, Collector]] = []
+        plan = []
         for request in iterator:
             if isinstance(request, str):
                 request = CollectionRequest(request)
@@ -96,7 +105,8 @@ class Miner:
                 raise UnknownResourceError(
                     f"No collector registered for {request.resource!r}."
                 ) from None
-            plan.append((request, collector))
+            enrichers = self._enrichers.plan(request.resource, request.include)
+            plan.append((request, collector, enrichers))
         if not plan:
             return ()
 
@@ -125,14 +135,15 @@ class Miner:
             raise TypeError("Expected a public revision identifier or None.")
 
         return tuple(
-            self._run(request, collector, context, started_at, failure)
-            for request, collector in plan
+            self._run(request, collector, enrichers, context, started_at, failure)
+            for request, collector, enrichers in plan
         )
 
     def _run(
         self,
         request: CollectionRequest,
         collector: Collector,
+        enrichers: Mapping[_Registration, tuple[str, ...]],
         context: CollectionContext,
         started_at: datetime,
         failure: CollectionFailure | None,
@@ -146,6 +157,8 @@ class Miner:
             limitations += ("revision_unavailable",)
         records: list[Mapping[str, object]] = []
         discarded = 0
+        attempts: list[EnrichmentAttempt] = []
+        enriched = 0
         filters = request.filters
         if callable(filters):
             limitations = (*limitations, "custom_filter")
@@ -180,7 +193,7 @@ class Miner:
                             if not _matches(filters, record):
                                 discarded += 1
                                 continue
-                        if fields is None:
+                        if enrichers or fields is None:
                             projected = dict(record)
                         else:
                             projected = {
@@ -191,8 +204,26 @@ class Miner:
                     except OperationalError as error:
                         failure = CollectionFailure("collect", type(error).__name__)
                         break
+                    if enrichers:
+                        current = _enrich(
+                            enrichers, projected, context, self._provider, len(records)
+                        )
+                        attempts.extend(current)
+                        enriched += all(
+                            attempt.unavailable is None for attempt in current
+                        )
+                        if fields is not None:
+                            projected = {
+                                field: projected[field]
+                                for field in fields
+                                if field in projected
+                            }
                     records.append(MappingProxyType(projected))
 
+        if failure is None and any(
+            attempt.unavailable is not None for attempt in attempts
+        ):
+            failure = CollectionFailure("enrich", "EnrichmentUnavailable")
         if failure is not None:
             status = CollectionStatus.PARTIAL if records else CollectionStatus.FAILED
         else:
@@ -211,6 +242,15 @@ class Miner:
             failure=failure,
             limitations=limitations,
             discarded_count=discarded,
+            enrichment_attempts=tuple(attempts),
+            enrichment_limits=MappingProxyType(
+                {
+                    name: registration.limits
+                    for registration, names in enrichers.items()
+                    for name in names
+                }
+            ),
+            enriched_count=enriched,
         )
         return CollectionResult(tuple(records), manifest)
 

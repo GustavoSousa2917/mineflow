@@ -8,9 +8,9 @@ A proposta é coletar, filtrar, normalizar, relacionar, transformar e exportar r
 
 ## Estado atual
 
-A versão **0.1.0** disponibiliza o núcleo de coleta para Python 3.10 ou superior e a coleta básica de commits de repositórios Git locais. A fachada `Miner` recebe provedores e coletores fornecidos pelo consumidor. O núcleo coleta um recurso ou um lote, aplica filtros antes de projetar campos e devolve registros acompanhados de manifestos, inclusive quando a coleta termina vazia, parcial ou com falha.
+A versão **0.1.0** disponibiliza o núcleo de coleta para Python 3.10 ou superior e a coleta básica de commits de repositórios Git locais. A fachada `Miner` recebe provedores e coletores fornecidos pelo consumidor. O núcleo coleta um recurso ou um lote, filtra, enriquece os registros aceitos sob demanda e projeta campos e devolve registros acompanhados de manifestos, inclusive quando a coleta termina vazia, parcial ou com falha.
 
-GitHub, enriquecimento, diferenças e exportação permanecem no [roadmap](docs/roadmap.md).
+GitHub, recuperação de código-fonte anterior e posterior, e exportação permanecem no [roadmap](docs/roadmap.md).
 
 ## Instalação e verificação
 
@@ -56,9 +56,19 @@ O exemplo acima seleciona candidatos pelo prefixo do assunto. O manifesto distin
 
 O caminho é fornecido ao provedor, e o identificador público fornecido a `Miner` aparece no manifesto. Use um nome sem dados sensíveis. O timeout é aplicado a cada subprocesso Git. Consulte a [arquitetura](docs/architecture.md) para os campos, a ordem topológica, a semântica de revisão e o tratamento de históricos shallow.
 
+## Enriquecimento sob demanda
+
+O provedor local oferece patch textual e arquivos modificados com o enriquecedor `CommitEnricher`. Registre seus nomes em `Miner` e solicite-os explicitamente em `CollectionRequest.include`. A projeção em `fields` determina o que aparecerá no resultado. A documentação descreve as bases de comparação, os limites e os casos de indisponibilidade.
+
+```bash
+.venv/bin/python examples/enrich_commits.py /caminho/do/repositorio --ref HEAD --prefix refactor:
+```
+
+Consulte o [guia de enriquecimento](docs/enrichment.md) para a composição completa e a política de segurança.
+
 ## Coleta com extensões próprias
 
-O [exemplo executável](examples/custom_collector.py) usa um provedor em memória e um coletor de releases sintéticas. Execute-o a partir da raiz do checkout.
+O [exemplo executável](examples/custom_collector.py) usa um provedor em memória e um coletor e um enriquecedor de releases sintéticas. Execute-o a partir da raiz do checkout.
 
 ```bash
 .venv/bin/python examples/custom_collector.py
@@ -99,8 +109,10 @@ A pesquisa **Quando os padrões de projeto são introduzidos? Um Estudo de Refat
 
 - [Requisitos e prioridades](docs/requirements.md)
 - [Filtros](docs/filters.md)
+- [Enriquecimento](docs/enrichment.md)
 - [Arquitetura e contratos](docs/architecture.md)
 - [Roadmap, histórias e critérios de aceitação](docs/roadmap.md)
 - [Decisão arquitetural inicial](docs/decisions/0001-architecture.md)
 - [Decisão sobre o Git CLI](docs/decisions/0002-local-git-cli.md)
+- [Decisão sobre enriquecimento sob demanda](docs/decisions/0003-on-demand-enrichment.md)
 - [Licença MIT](LICENSE)

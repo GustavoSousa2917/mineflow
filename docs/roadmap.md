@@ -6,7 +6,8 @@
 | 0.1.0 · núcleo | Implementado com contratos, fachada `Miner`, registro por instância, seleção de campos, lotes e manifestos. |
 | 0.1.0 · Git local | Implementada a coleta básica de commits a partir de uma revisão resolvida, com suporte a bare, worktree e shallow. |
 | 0.1.0 · filtros | Implementados operadores genéricos, composição lógica, predicados personalizados e contagens no manifesto. |
-| v0.1 · próximas entregas | Diferenças, enriquecimento de commits e exportação JSON e CSV. |
+| 0.1.0 · enriquecimento | Implementados patch e arquivos modificados sob demanda, com limites e proveniência. |
+| v0.1 · próximas entregas | Código-fonte anterior e posterior e exportação JSON e CSV. |
 | v0.2 | GitHub, autenticação, paginação, retry e coletores especializados. |
 | v0.3 | Coleta de endpoints autorizados e transformação. |
 | v0.4 | Relacionamentos entre registros e consulta ao histórico. |
@@ -21,7 +22,7 @@
 | Núcleo | P0 | Como integrador, quero conectar minhas extensões e distinguir falhas de coletas vazias. | As extensões sintéticas funcionam sem acesso externo. Cada solicitação gera um manifesto. Testes cobrem isolamento, ordem, projeção e preservação de resultados parciais. |
 | Git local | P0 | Como usuário, quero coletar os commits alcançáveis a partir de uma referência. | Testes temporários verificam resolução, histórico fixado, metadados, seleção, merges e limites de repositórios shallow. |
 | Filtros | P0 | Como usuário, quero selecionar candidatos de qualquer fonte e saber quantos registros foram descartados. | Operadores genéricos incluem prefixo e comparações temporais. A validação precede o acesso à fonte, e o manifesto distingue as três contagens. |
-| v0.1 | P0 | Como usuário, quero obter diferenças para os commits selecionados. | Diferenças e arquivos modificados aparecem quando solicitados. |
+| Enriquecimento | P0 | Como usuário, quero obter diferenças para os commits selecionados. | Os campos aparecem quando solicitados. O manifesto registra a base usada e as indisponibilidades. |
 | v0.1 | P0 | Como consumidor, quero exportar dados que possa reproduzir. | As exportações JSON e CSV são legíveis por seus respectivos parsers. O manifesto inclui referência resolvida, filtros, campos solicitados, versão e estado da execução. |
 | v0.2 | P1 | Como usuário do GitHub, quero coletar registros paginados com autenticação. | Testes com respostas simuladas cobrem múltiplas páginas, retry limitado e interrupção marcada como parcial. O conjunto de coletores cobre os tipos especificados em RF-06. |
 | v0.3 | P2 | Como integrador, quero transformar registros e estender a coleta. | A coleta genérica valida endpoints autorizados. Testes cobrem a transformação dos registros selecionados. |
