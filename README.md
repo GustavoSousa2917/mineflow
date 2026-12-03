@@ -53,10 +53,7 @@ Informe o proprietário e o nome do repositório:
 ```python
 from mineflow import Miner
 
-miner = Miner.from_github(
-    "proprietario/repositorio",
-    max_pages=1
-)
+miner = Miner.from_github("proprietario/repositorio", max_pages=1)
 
 result = miner.collect("commits")
 
@@ -75,12 +72,8 @@ Utilizando o minerador local:
 ```python
 result = miner.collect(
     "commits",
-    filters={
-        "op": "eq",
-        "field": "is_merge",
-        "value": True
-    },
-    fields=["sha", "subject"]
+    filters={"op": "eq", "field": "is_merge", "value": True},
+    fields=["sha", "subject"],
 )
 ```
 
@@ -91,17 +84,8 @@ O parâmetro `include` permite solicitar informações complementares. Para anal
 ```python
 result = miner.collect(
     "commits",
-    filters={
-        "op": "eq",
-        "field": "sha",
-        "value": commit_sha
-    },
-    include=[
-        "diff",
-        "changed_files",
-        "source_before",
-        "source_after"
-    ]
+    filters={"op": "eq", "field": "sha", "value": commit_sha},
+    include=["diff", "changed_files", "source_before", "source_after"],
 )
 ```
 
