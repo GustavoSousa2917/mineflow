@@ -1,107 +1,213 @@
+
 # MineFlow
 
 **Mine. Transform. Discover.**
 
-MineFlow 1.0.0 é uma biblioteca Python para mineração de repositórios de software. Ela reúne coleta, filtragem, enriquecimento e exportação em uma API comum, para que aplicações possam analisar registros de Git local e GitHub sem implementar a leitura de objetos Git ou a paginação REST.
+MineFlow é uma biblioteca Python reutilizável e extensível para mineração de repositórios de software. Ela oferece uma API comum para acessar dados do Git local e do GitHub, permitindo que aplicações se concentrem na análise, sem reimplementar a mineração.
+
+## Funcionalidades
+
+- Coleta de commits, issues, pull requests, comentários, releases, tags e branches, conforme a fonte.
+- Filtragem de registros e seleção de campos.
+- Enriquecimento com arquivos modificados, diffs e versões locais do código-fonte.
+- Associação de resultados e consulta ao histórico local.
+- Exportação JSON e CSV com manifesto de execução.
+- Extensão por componentes personalizados.
 
 ## Instalação
 
-Requer Python 3.10 ou superior. Para o provedor local e os exemplos Git, disponibilize o Git CLI no `PATH`. Para consultas reais ao GitHub, é necessário acesso HTTPS. O pacote usa apenas a biblioteca padrão em execução.
-
-A partir do código disponível no GitHub:
+Requer Python 3.10 ou superior e Git disponível no PATH. Não possui dependências Python obrigatórias de terceiros em tempo de execução.
 
 ```bash
 python -m pip install "git+https://github.com/GustavoSousa2917/mineflow.git"
 ```
 
-O comando acima instala a revisão disponibilizada pelo repositório remoto. Para validar localmente o checkout atual, gere os artefatos com `python -m build` e instale o wheel:
+Caso já tenha clonado o projeto, execute na raiz do repositório:
 
 ```bash
-python -m pip install dist/mineflow-1.0.0-py3-none-any.whl
-python -c "import mineflow; print(mineflow.__version__)"
+python -m pip install .
 ```
 
-A ferramenta `build` é um requisito apenas para quem gera a distribuição. [API e distribuição](docs/mvp.md)
+Recomenda-se utilizar um ambiente virtual.
 
 ## Primeiros passos
 
-**Git local**
+### Git local
+
+Informe o caminho de um repositório Git existente:
 
 ```python
-from mineflow import Miner
-
-miner = Miner.from_git("/caminho/do/repositorio", ref="HEAD")
-result = miner.collect("commits", fields=["sha", "subject"])
-print(result.status.value, result.manifest.revision, len(result.records))
-```
-
-**GitHub**
-
-```python
-from mineflow import Miner
-
-miner = Miner.from_github("octocat/Hello-World")
-result = miner.collect("issues", fields=["number", "title", "state"])
-print(result.status.value, len(result.records))
-```
-
-`GITHUB_TOKEN` é opcional e fica no ambiente. A integração usa GET, paginação limitada e tentativas controladas. [Recursos e autenticação](docs/github.md)
-
-### Filtrar, enriquecer e exportar
-
-```python
-from pathlib import Path
-
 from mineflow import Miner
 
 miner = Miner.from_git("/caminho/do/repositorio")
-result = miner.collect(
-    "commits",
-    filters={"op": "startswith", "field": "message", "value": "refactor:"},
-    include=["diff", "source_before", "source_after"],
-    fields=["sha", "subject", "diff", "source_before", "source_after"],
-)
-Path("results").mkdir(exist_ok=True)
-result.export("results/commits.json")
-result.export("results/commits.csv")
+result = miner.collect("commits")
+
+print(result.status.value)
+print(len(result.records))
 ```
 
-A coleta filtra antes de executar os enriquecimentos de `include`. A projeção `fields` escolhe o que será devolvido. JSON incorpora o manifesto e CSV o grava em arquivo auxiliar por padrão. Destinos existentes são preservados. [Filtros](docs/filters.md) · [Enriquecimento](docs/enrichment.md) · [Snapshots](docs/source-snapshots.md) · [Exportação](docs/exporting.md)
+### GitHub
 
-### Endpoints e evidências
+Informe o proprietário e o nome do repositório:
 
 ```python
 from mineflow import Miner
 
-miner = Miner.from_github("octocat/Hello-World", raw_routes=["contributors"])
-result = miner.collect("raw", parameters={"endpoint": "contributors"})
+miner = Miner.from_github(
+    "proprietario/repositorio",
+    max_pages=1
+)
+
+result = miner.collect("commits")
+
+print(result.status.value)
+print(len(result.records))
 ```
 
-Cada rota genérica deve ser autorizada para o repositório configurado. `join_results` e `compose_results` associam ou reúnem coletas preservando os manifestos. `textual_references`, `time_window` e `temporal_evidence` distinguem evidências textuais e temporais. `file_history` consulta alterações locais por primeiros pais, e `observe_history` aplica critérios de observação que a aplicação fornece. [Rotas autorizadas](docs/raw-endpoints.md) · [Relacionamentos](docs/relationships.md) · [Histórico](docs/history.md)
+A mineração remota requer conexão HTTPS e está sujeita aos limites da API do GitHub. O exemplo limita a coleta a uma página e pode retornar um resultado parcial.
 
-## Arquitetura e extensões
+A autenticação pode ser configurada pela variável de ambiente `GITHUB_TOKEN`.
 
-`Miner` atua como **Facade**. Os provedores Git local e GitHub atuam como **Adapter**. Os exportadores JSON e CSV implementam **Strategy** pelo contrato `Exporter`. A composição explícita aceita provedores, coletores e enriquecedores próprios, com registro por instância. [Arquitetura e diagramas](docs/architecture.md) · [Exemplo de extensão](examples/custom_collector.py)
+### Filtragem e projeção
 
-## Testes e documentação
+Utilizando o minerador local:
 
-No checkout do projeto:
+```python
+result = miner.collect(
+    "commits",
+    filters={
+        "op": "eq",
+        "field": "is_merge",
+        "value": True
+    },
+    fields=["sha", "subject"]
+)
+```
+
+### Enriquecimento
+
+O parâmetro `include` permite solicitar informações complementares. Para analisar um commit local, substitua `commit_sha` pelo seu SHA:
+
+```python
+result = miner.collect(
+    "commits",
+    filters={
+        "op": "eq",
+        "field": "sha",
+        "value": commit_sha
+    },
+    include=[
+        "diff",
+        "changed_files",
+        "source_before",
+        "source_after"
+    ]
+)
+```
+
+A disponibilidade dos enriquecimentos depende da fonte e dos objetos Git disponíveis.
+
+### Exportação
+
+```python
+if result.status.value in ("complete", "empty"):
+    result.export("commits.json")
+    result.export("commits.csv")
+```
+
+Os arquivos exportados incluem o manifesto de execução. Arquivos existentes são preservados por padrão.
+
+## Resultados
+
+Cada coleta retorna os registros obtidos e um manifesto com informações sobre a execução, configurações, falhas e limitações.
+
+| Estado | Descrição |
+| --- | --- |
+| `complete` | Coleta concluída com registros. |
+| `empty` | Coleta concluída sem registros correspondentes. |
+| `partial` | Resultado incompleto, com registros preservados. |
+| `failed` | Falha operacional sem registros. |
+
+## Arquitetura e extensibilidade
+
+A MineFlow utiliza uma arquitetura modular baseada em contratos e composição de componentes.
+
+- **Facade:** a classe `Miner` simplifica o acesso às funcionalidades.
+- **Adapter:** os provedores adaptam diferentes fontes de dados.
+- **Strategy:** os exportadores permitem utilizar diferentes formatos de saída.
+
+A biblioteca permite integrar provedores, coletores, enriquecedores e exportadores personalizados sem modificar seu núcleo.
+
+## Estrutura do projeto
+
+```text
+mineflow/
+├── src/mineflow/    # Código-fonte
+├── tests/           # Testes automatizados
+├── examples/        # Exemplos de utilização
+├── docs/            # Documentação técnica
+├── pyproject.toml   # Configuração do pacote
+├── CHANGELOG.md     # Histórico de alterações
+├── LICENSE          # Licença
+└── README.md
+```
+
+## Exemplos
+
+Após instalar a biblioteca, execute na raiz do projeto:
 
 ```bash
-python -m venv .venv
-.venv/bin/python -m pip install -e '.[dev]'
-.venv/bin/python -m pytest -ra
-.venv/bin/python -m ruff check .
-.venv/bin/python -m ruff format --check .
-.venv/bin/python -m pip check
+python examples/local_commits.py /caminho/do/repositorio
 ```
 
-- [Requisitos](docs/requirements.md) · [Roadmap](docs/roadmap.md) · [Changelog](CHANGELOG.md)
+Para executar uma demonstração de extensibilidade:
+
+```bash
+python examples/custom_collector.py
+```
+
+Para demonstrar a integração com o GitHub utilizando dados sintéticos, sem acesso à rede:
+
+```bash
+python examples/github_collect.py demo/repo commits --offline-demo
+```
+
+Consulte o diretório [examples](examples/) para outros exemplos de utilização.
+
+## Documentação
+
+- [API e instalação](docs/mvp.md)
+- [Arquitetura](docs/architecture.md)
+- [Integração com GitHub](docs/github.md)
+- [Filtragem](docs/filters.md)
+- [Enriquecimento](docs/enrichment.md)
+- [Versões do código-fonte](docs/source-snapshots.md)
+- [Exportação](docs/exporting.md)
+- [Relacionamentos](docs/relationships.md)
+- [Histórico](docs/history.md)
+
+## Testes
+
+Com um ambiente virtual ativo, execute na raiz do projeto:
+
+```bash
+python -m pip install -e ".[dev]"
+python -m pytest
+python -m ruff check .
+python -m ruff format --check .
+```
+
+O projeto utiliza GitHub Actions para integração contínua e verificação automatizada.
 
 ## Limitações
 
-Os resultados são materializados em memória. Repositórios shallow e objetos Git ausentes podem limitar o histórico e os enriquecimentos. A paginação remota pode atravessar mudanças na fonte. No histórico por primeiros pais, a continuidade de caminhos depende da detecção de renomeações do Git. O manifesto indica resultados parciais e limites conhecidos. Patches, mensagens e snapshots podem conter segredos ou dados pessoais e exigem controle de acesso antes de compartilhamento. A publicação sem sobrescrita requer um sistema de arquivos que suporte hard links.
+- Os resultados são materializados em memória.
+- A mineração local depende dos objetos Git disponíveis.
+- A mineração remota está sujeita aos limites e à disponibilidade da API.
+- Dados minerados podem conter informações sensíveis.
+- A exportação sem sobrescrita requer suporte a hard links.
 
 ## Licença
 
-[MIT](LICENSE)
+Distribuído sob a licença [MIT](LICENSE).
+
