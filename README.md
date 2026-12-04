@@ -1,4 +1,3 @@
-
 # MineFlow
 
 **Mine. Transform. Discover.**
@@ -16,7 +15,7 @@ MineFlow é uma biblioteca Python reutilizável e extensível para mineração d
 
 ## Instalação
 
-Requer Python 3.10 ou superior e Git disponível no PATH. Não possui dependências Python obrigatórias de terceiros em tempo de execução.
+Requer Python 3.10 ou superior. A mineração local exige Git disponível no PATH. Não possui dependências Python obrigatórias de terceiros em tempo de execução.
 
 ```bash
 python -m pip install "git+https://github.com/GustavoSousa2917/mineflow.git"
@@ -39,8 +38,8 @@ Informe o caminho de um repositório Git existente:
 ```python
 from mineflow import Miner
 
-miner = Miner.from_git("/caminho/do/repositorio")
-result = miner.collect("commits")
+local = Miner.from_git("/caminho/do/repositorio")
+result = local.collect("commits")
 
 print(result.status.value)
 print(len(result.records))
@@ -53,9 +52,9 @@ Informe o proprietário e o nome do repositório:
 ```python
 from mineflow import Miner
 
-miner = Miner.from_github("proprietario/repositorio", max_pages=1)
+remote = Miner.from_github("proprietario/repositorio", max_pages=1)
 
-result = miner.collect("commits")
+result = remote.collect("commits")
 
 print(result.status.value)
 print(len(result.records))
@@ -70,7 +69,7 @@ A autenticação pode ser configurada pela variável de ambiente `GITHUB_TOKEN`.
 Utilizando o minerador local:
 
 ```python
-result = miner.collect(
+result = local.collect(
     "commits",
     filters={"op": "eq", "field": "is_merge", "value": True},
     fields=["sha", "subject"],
@@ -82,7 +81,8 @@ result = miner.collect(
 O parâmetro `include` permite solicitar informações complementares. Para analisar um commit local, substitua `commit_sha` pelo seu SHA:
 
 ```python
-result = miner.collect(
+commit_sha = "SHA_DO_COMMIT"
+result = local.collect(
     "commits",
     filters={"op": "eq", "field": "sha", "value": commit_sha},
     include=["diff", "changed_files", "source_before", "source_after"],
@@ -99,7 +99,7 @@ if result.status.value in ("complete", "empty"):
     result.export("commits.csv")
 ```
 
-Os arquivos exportados incluem o manifesto de execução. Arquivos existentes são preservados por padrão.
+O manifesto é incorporado ao JSON e salvo em um arquivo auxiliar na exportação CSV. Arquivos existentes são preservados por padrão.
 
 ## Resultados
 
@@ -160,7 +160,7 @@ Consulte o diretório [examples](examples/) para outros exemplos de utilização
 
 ## Documentação
 
-- [API e instalação](docs/mvp.md)
+- [API e instalação](docs/api.md)
 - [Arquitetura](docs/architecture.md)
 - [Integração com GitHub](docs/github.md)
 - [Filtragem](docs/filters.md)
@@ -194,4 +194,3 @@ O projeto utiliza GitHub Actions para integração contínua e verificação aut
 ## Licença
 
 Distribuído sob a licença [MIT](LICENSE).
-

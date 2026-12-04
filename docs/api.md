@@ -1,4 +1,4 @@
-# API e distribuição da versão 1.0.0
+# API e distribuição
 
 O fluxo local cobre coleta de commits, filtros, enriquecimento, projeção, manifestos e exportação. O pacote requer Python 3.10 ou superior e usa apenas a biblioteca padrão em execução. O fluxo Git requer o Git CLI. As extensões sintéticas e a exportação de resultados materializados funcionam de forma independente do Git.
 
